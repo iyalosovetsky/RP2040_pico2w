@@ -80,6 +80,7 @@ HR = bas.getObject("Params").body_od.Value / 2   # base housing radius
 BODY_H = bas.getObject("Params").body_h.Value    # its top
 Z_SEAT = SH_Z - ES.ROLLER_DEPTH - ES.SW_T / 2   # the J2/J3 switches lie on this
 BASE_T = 2.5                          # bracket floor
+HUB_HEAD, HUB_OVER = 3.0, 2.5         # M3 cap head on the turret plate; room kept over it under anything that bridges its hole
 HUB_SEAT = 2.8                        # the two hub screws' heads sit this high over the turret plate: above the
                                       # roofs of the M2 nut slots, which reach under them
 NUT_W, NUT_C, NUT_TOP = ES.M2_NUT_AF + 0.3, 2.45, 2.0   # M2 nut slot: holds the nut by its flats; nut corner +
@@ -209,7 +210,9 @@ for k in range(3):
     a = math.radians(90 + 120 * k)
     x, y = HUB_R * math.cos(a), HUB_R * math.sin(a)
     if y > 0:
-        cuts.append(cyl(4.5, x, y, z0 - 1, z1 + 1))                            # this hub screw stays on the turret
+        # this hub screw stays on the turret: a hole round its head, and up through the cable rail's fence, which
+        # crosses the head's edge - the fence bridges the hole HUB_OVER above the head
+        cuts.append(cyl(4.5, x, y, z0 - 1, z0 + HUB_HEAD + HUB_OVER))
     else:
         cuts += [cyl(1.7, x, y, z0 - 1, Z_SEAT + 4), cyl(3.3, x, y, z0 + HUB_SEAT, Z_SEAT + 4)]   # head: a well down the seat
 for sgn in (1, -1):
@@ -363,6 +366,10 @@ for a, b in pairs:
         print(f"  overlap {a} x {b}: {v:.1f} mm3")
 if not bad:
     print("  none")
+# the third hub screw (y > 0) keeps its head on the turret plate, in a hole of the bracket: the model has it right
+_h3 = static["J1HubScrews"].common(box(-8, 8, 5, 25, TOP - 1, TOP + 20))
+print(f"hub screw that stays on the turret: {plate.distToShape(_h3)[0]:.2f} mm from the bracket"
+      + ("" if plate.distToShape(_h3)[0] >= 1.5 else "   !! under 1.5"))
 
 # the joints, 6 deg past their trip points; the crank and the arm don't meet the static parts together.
 # A free lever is there to be pushed, so it is not in the sweep; LeverLow* is: a cam must never push that far.

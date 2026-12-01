@@ -36,7 +36,7 @@ HOOK_SHOULDER = 288.0           # the one on the round end: direction from the s
 # ---- rail on the limit switch bracket (turret frame) ----
 RAIL_Y = (17.0, 25.6)           # along the J2-side cheek (inner face at 26), outside the cams' path (y <= 15.5)
 RAIL_X = (-54.0, 48.0)          # from over the turret plate's rear edge (-50) to its front
-FENCE_T, FENCE_H = 1.2, 6.5     # fence on the rail's inner edge, where the cams pass: |x| <= FENCE_X
+FENCE_T, FENCE_H = 1.7, 6.5     # fence on the rail's inner edge, where the cams pass: |x| <= FENCE_X
 FENCE_X = 29.0
 TIE_L, TIE_H = 8.0, 4.4         # tie block: along the rail, and up from the bracket's floor
 TIE_SLOT = (4.2, 2.2)           # zip tie slot through it, across the rail (takes ties up to 3.6 mm)
