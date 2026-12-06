@@ -15,14 +15,17 @@ Builds cad/forearm.FCStd plus print files laid flat:
   elbow_plate.stl   - solid triangle on the elbow axle, 7 thick, keeps its orientation; a 608 in its hub
   elbow_washer.stl  - print 2: fills the 1.5 mm between the forearm and each plate's bearing
   wrist_fork.stl    - fork on the wrist axle, keeps its orientation; its bottom bridge
-                      (4x M3 inserts) takes the Z or Y tool bracket. Two grubs, one in a boss
-                      outside each cheek, push the axle into a V that runs through both
-                      cheeks and both bosses; the +y grub leans 20 deg forward, clear of the post
+                      (4x M3 inserts) takes the Z or Y tool bracket. Two M3x12, one in a boss
+                      outside each cheek, come in level from behind and push the axle forward into
+                      a V that runs through both cheeks and both bosses. Each nut drops from above
+                      into a pocket with 4.9 mm of wall behind it. (The screws used to stand upright:
+                      the nut then pulled the 2.9 mm of plastic over it off its layers, and that
+                      broke out when one was done up hard. Level, the wall is pulled along its layers.)
 Bought: elbow axle D8 x 46.5 and wrist axle D8 x 40 - cut from an 8 mm linear rod. The elbow axle
 is a plain pin: the forearm's grubs are all that holds it lengthways. A bolt with a nut does not fit
 there - the upper levelling rod passes 4.5 mm from the axis at J3 = -71.5, right past the +y end
 (a bolt's head would fit on the -y end, but an M8x55's thread starts inside the J2 plate's bearing).
-The wrist axle may be an M8x40 bolt (DIN 931) put in from +y.
+The wrist axle may be an M8x45 bolt (DIN 931) put in from +y (x40 stops short of the -y screw).
 Bearings: 609Z (9 mm bore) with an 8->9 sleeve on the axle (brass tube 9x0.5, or the printed
 axle_sleeve_8x9.stl as a stop-gap), or 608ZZ (8x22x7) straight on the axle - the seats are
 the same 22x7 for both. 2 in the upper arm plates, 1 in the forearm tip, 1 in the elbow plate.
@@ -116,6 +119,11 @@ PARAMS = [
     ("fk_bridge_t", "6 mm",   "wrist fork bridge thickness"),
     ("fk_post_r",  "6 mm",    "wrist fork post radius (upper rod pin)"),
     ("fk_gus_x",   "30 mm",   "wrist fork gusset: run along the cheek top, forward of the post"),
+    ("fk_boss_r",  "11 mm",   "wrist fork clamp bosses: radius round the axle"),
+    ("fk_boss_l",  "9 mm",    "... length outside the cheek: 3.15 of wall beyond the nut pocket (6 left 0.15); "
+                              "they end 2.5 past the 40 mm axle"),
+    ("fk_ear_x",   "13 mm",   "... rear face, behind the axle: 4.9 of wall behind the nut, and what an M3x12 reaches from"),
+    ("fk_ear_top", "6 mm",    "... top of the block behind the axle: 2.8 over the nut's upper corner"),
     ("ins_d",      "4.2 mm",  "M3 heat insert hole (tool bracket)"),
     ("grub_d",     "3.2 mm",  "M3 grub"),
     ("fa_grub_y",  "4 mm",    "forearm's two elbow grubs at +-this along the axle (hub |y| < 7.5; each nut slot opens on its own face)"),
@@ -213,16 +221,33 @@ def grub_up(name, x, y, z0, z1, face_y, tilt=0):
     return [hole, nut]
 
 
-def v_bore(name, r_flank, r_round, y0, y1):
+def grub_back(name, y, x0, x1, top):
+    """M3 screw along +X at (y, z = 0) from the rear face (x = -x1) to the bore (x = -x0). Its nut drops in
+    from above (pocket open at z = top only) and is held by its flats. The screw pulls the nut back against
+    the wall behind the pocket; printed z up, that wall is whole in every layer and is pulled along them."""
+    hole = box(name + "_H", f"-({x1})", f"-({x0})", f"{y} - {P}grub_d / 2", f"{y} + {P}grub_d / 2",
+               f"-{P}grub_d / 2", f"{P}grub_d / 2")
+    xn = f"-({x0}) - 2 mm"
+    # a corner of the nut points down: the floor is a corner radius (3.2) under the screw axis
+    nut = box(name + "_N", f"{xn} - {P}nut_t", xn, f"{y} - {P}nut_w / 2", f"{y} + {P}nut_w / 2",
+              f"-{P}nut_w / 2 - 0.5 mm", top)
+    return [hole, nut]
+
+
+def v_bore(name, r_flank, r_round, y0, y1, turn=0):
     """Bore along Y for an axle that a grub along +Z pushes down: a 90 deg V below (its flanks
     r_flank off the axis, at +-45 deg off -Z) inside a round bore r_round. The axle bears on
-    the two flanks along the whole bore, so it cannot pivot on the grub's tip."""
+    the two flanks along the whole bore, so it cannot pivot on the grub's tip.
+    turn (deg, about +Y): -90 puts the V in front (+X), for a screw that comes from behind."""
     v = doc.addObject("Part::Box", name + "_V")
     for k in ("Length", "Height"):
         expr(v, k, "30 mm")
     expr(v, "Width", f"({y1}) - ({y0})")
-    v.Placement.Rotation = App.Rotation(App.Vector(0, 1, 0), -45)   # local x -> up-right, z -> up-left
-    place(v, "0 mm", y0, f"-({r_flank}) * sqrt(2)")
+    v.Placement.Rotation = App.Rotation(App.Vector(0, 1, 0), -45 + turn)   # turn 0: local x -> up-right, z -> up-left
+    if turn:
+        place(v, f"-({r_flank}) * sqrt(2) * sin({turn} deg)", y0, f"-({r_flank}) * sqrt(2) * cos({turn} deg)")
+    else:
+        place(v, "0 mm", y0, f"-({r_flank}) * sqrt(2)")
     o = doc.addObject("Part::MultiCommon", name)
     o.Shapes = [v, cyl_y(name + "_R", r_round, y0, y1)]
     hide(*o.Shapes)
@@ -373,25 +398,33 @@ fk_parts += [
     # gusset cheek -> post: local x -> +X, local y -> +Z, local z -> -Y
     gusset("FK_Gusset", App.Rotation(App.Vector(1, 0, 0), 90), (f"{P}fk_post_r", f"{P}fk_in + {P}fk_t", "0 mm"),
            f"{P}fk_gus_x", f"{P}lev_w - {P}fk_post_r", f"{P}fk_t"),
-    cyl_y("FK_ClampBoss", "11 mm", f"-{P}fk_in - {P}fk_t - 6 mm", f"-{P}fk_in - {P}fk_t + 0.01 mm"),
-    # the cheeks are 5 thick, too thin for an M3 nut: each grub gets a boss outside its cheek
-    cyl_y("FK_ClampBossP", "11 mm", f"{P}fk_in + {P}fk_t - 0.01 mm", f"{P}fk_in + {P}fk_t + 6 mm"),
 ]
+# The cheeks are 5 thick, too thin for an M3 nut: each clamp screw gets a boss outside its cheek, round the axle,
+# with a block behind it for the nut. The block's underside runs at 45 deg into the round: nothing more to
+# support than the round boss itself.
+fk_out = f"({P}fk_in + {P}fk_t)"
+for tag, (a, b) in (("N", (f"-{fk_out} - {P}fk_boss_l", f"-{fk_out} + 0.01 mm")),
+                    ("P", (f"{fk_out} - 0.01 mm", f"{fk_out} + {P}fk_boss_l"))):
+    under = box(f"FK_EarCut{tag}", "0 mm", "60 mm", a, b, "0 mm", "40 mm")   # the half-space x + z >= -r * sqrt(2)
+    under.Placement.Rotation = App.Rotation(App.Vector(0, 1, 0), 45)        # local x -> down-forward, z -> up-forward
+    place(under, f"-({P}fk_boss_r + 30 mm) / sqrt(2)", a, f"(30 mm - {P}fk_boss_r) / sqrt(2)")
+    ear = doc.addObject("Part::MultiCommon", f"FK_Ear{tag}")
+    ear.Shapes = [box(f"FK_EarBox{tag}", f"-{P}fk_ear_x", "0 mm", a, b, f"-{P}fk_boss_r", f"{P}fk_ear_top"), under]
+    hide(*ear.Shapes)
+    fk_parts += [cyl_y(f"FK_ClampBoss{tag}", f"{P}fk_boss_r", a, b), ear]
 fk_tools = [
     # the same V-seat as the forearm's: the grub is near one end, and in a round bore the axle
     # could pivot on its tip, with only the far cheek's clearance to stop it
     v_bore("FK_Bore", f"{P}axle_d / 2 + {P}axle_clr", f"{P}axle_d / 2 + {P}axle_clr + {P}v_room",
-           f"-{P}fk_in - {P}fk_t - 7 mm", f"{P}fk_in + {P}fk_t + 7 mm"),
+           f"-{fk_out} - {P}fk_boss_l - 1 mm", f"{fk_out} + {P}fk_boss_l + 1 mm", turn=-90),
     cyl_y("FK_PostPin", f"{P}pin_d / 2", f"{P}fk_in - 1 mm", f"{P}up_y0 + 1 mm", z=f"{P}lev_w"),
     # the forearm passes 1 mm from the post's inner end: the nyloc nut sits inside it
     hex_y("FK_PostNut", f"{P}m4_nut_w", f"{P}fk_in - 1 mm", f"{P}fk_in + {P}m4_nyl_h", z=f"{P}lev_w"),
-] + grub_up("FK_Grub0", "0 mm", f"-{P}fk_in - {P}fk_t - 3 mm", f"{P}axle_d / 2 - 0.5 mm", "12 mm",
-            f"-{P}fk_in - {P}fk_t - 6 mm") \
-  + grub_up("FK_Grub1", "0 mm", f"{P}fk_in + {P}fk_t + 3 mm", f"{P}axle_d / 2 - 0.5 mm", "12 mm",
-            f"{P}fk_in + {P}fk_t + 6 mm", tilt=20)
-# one grub per end, so the axle cannot rock on either. The +y one leans 20 deg forward: straight
-# up, the post above it would leave no room for the key. 20 deg off the V's middle still loads
-# both flanks (about 0.9 and 0.4 of the push)
+] + grub_back("FK_Grub0", f"-{fk_out} - 3 mm", f"{P}axle_d / 2 - 0.5 mm", f"{P}fk_ear_x + 1 mm", f"{P}fk_boss_r + 1 mm") \
+  + grub_back("FK_Grub1", f"{fk_out} + 3 mm", f"{P}axle_d / 2 - 0.5 mm", f"{P}fk_ear_x + 1 mm", f"{P}fk_boss_r + 1 mm")
+# one screw per end, so the axle cannot rock on either. Both come in level from behind (the key passes under
+# the post, outside the forearm) and push the axle forward: that is also the way the load seats it, the
+# upper rod holds the fork back by its post against the weight of the tool in front.
 for k, (x, y) in enumerate(((10, 7), (10, -7), (34, 7), (34, -7))):
     fk_tools.append(cyl_z(f"FK_Insert{k}", f"{P}ins_d / 2", f"-{P}fk_drop - 1 mm", f"-{P}fk_drop + {P}fk_bridge_t + 1 mm",
                           f"{x} mm", f"{y} mm"))
@@ -402,7 +435,7 @@ wrist_fork.Label = "Wrist fork (print), tool brackets bolt under it"
 elbow_axle = cyl_y("ElbowAxle", f"{P}axle_d / 2", "-18 mm", f"{P}pl_y0 + {P}pl_t")
 wrist_axle = cyl_y("WristAxle", f"{P}axle_d / 2", "-20 mm", "20 mm")
 elbow_axle.Label, wrist_axle.Label = ("Elbow axle D8x46.5: 8 mm linear rod, held by the forearm's grub",
-                                      "Wrist axle D8x40: 8 mm linear rod, held by the fork's two grubs")
+                                      "Wrist axle D8x40: 8 mm linear rod, held by the fork's two M3x12")
 sl_o = cyl_y("Sleeve_O", f"{P}b_bore / 2 - 0.02 mm", "0 mm", f"{P}b609_w")
 sl_i = cyl_y("Sleeve_I", f"{P}axle_d / 2 + 0.05 mm", "-1 mm", f"{P}b609_w + 1 mm")
 sleeve = cut("AxleSleeve", sl_o, sl_i)
@@ -596,7 +629,7 @@ export(rod_up, "rod_lev_up", 90)
 export(elbow_plate, "elbow_plate", 90)   # inner face on the bed, hub and rod boss up; the pad pocket bridges
 export(washer, "elbow_washer", 90)      # print 2
 export(sleeve, "axle_sleeve_8x9", 90)   # print 3 (only with 609Z)
-export(wrist_fork, "wrist_fork", 0)     # bridge on the bed, cheeks up (support under the clamp boss)
+export(wrist_fork, "wrist_fork", 0)     # bridge on the bed, cheeks up (support under the two clamp bosses)
 
 for o in (forearm, rod_drive, rod_low, rod_up, elbow_plate, wrist_fork):
     s = o.Shape

@@ -57,16 +57,32 @@ for k in range(3):
     check("J1 hub flange %d" % k, hub, V(tq.hub_scr_r.Value * math.cos(a), tq.hub_scr_r.Value * math.sin(a), hz), "z",
           (0, 0, 1), travel=8)
 
-# forearm and wrist fork: grub nut slots (thread along z, or leaning tilt deg towards +x; pushed in along y from the open face)
+# forearm: grub nut slots (thread along z; pushed in along y from the open face)
 for tag, part, h, p, tilt in (("forearm elbow grub +y", "Forearm", "FA_Grub0_H", "FA_Grub0_N", 0),
-                              ("forearm elbow grub -y", "Forearm", "FA_Grub1_H", "FA_Grub1_N", 0),
-                              ("wrist fork grub -y", "WristFork", "FK_Grub0_H", "FK_Grub0_N", 0),
-                              ("wrist fork grub +y (leans 20)", "WristFork", "FK_Grub1_H", "FK_Grub1_N", 20)):
+                              ("forearm elbow grub -y", "Forearm", "FA_Grub1_H", "FA_Grub1_N", 0)):
     c, pb = axis_point(fa, h, p)
     sh = fa.getObject(part).Shape
     opn = 1 if abs(pb.YMax - c.y) > abs(pb.YMin - c.y) else -1
     print("    %s: slot x %.2f wide, z %.2f thick, y %.2f..%.2f, screw axis y %.2f" % (tag, pb.XLength, pb.ZLength, pb.YMin, pb.YMax, c.y))
     check(tag, sh, c, "z", (0, -opn, 0), tilt=tilt)
+# wrist fork: the two clamp screws' nut pockets (thread along x; dropped in from above). Also how much plastic is
+# left round each pocket: behind the nut (what the screw pulls on), under it, beyond it at the boss's end, and
+# between it and the bore.
+fk = fa.getObject("WristFork").Shape
+for tag, h, p in (("wrist fork clamp -y", "FK_Grub0_H", "FK_Grub0_N"), ("wrist fork clamp +y", "FK_Grub1_H", "FK_Grub1_N")):
+    c, pb = axis_point(fa, h, p)
+    def solid(a, d, far=40.0):
+        """length of plastic from point a along d before the first gap"""
+        ray = Part.makeLine(a, a + d * far).common(fk)
+        ends = sorted((e.valueAt(e.FirstParameter) - a).Length for e in ray.Edges) and \
+            sorted(((e.valueAt(e.FirstParameter) - a).Length, (e.valueAt(e.LastParameter) - a).Length) for e in ray.Edges)
+        return ends[0][1] if ends and ends[0][0] < 0.02 else 0.0
+    out = 1 if c.y > 0 else -1
+    walls = (solid(V(pb.XMin, c.y, 0.0 + 2.0), V(-1, 0, 0)), solid(V(c.x, c.y, pb.ZMin), V(0, 0, -1)),
+             solid(V(c.x, pb.YMax if out > 0 else pb.YMin, 0), V(0, out, 0)), solid(V(pb.XMax, c.y, 2.0), V(1, 0, 0)))
+    print("    %s: pocket x %.2f thick, y %.2f wide, floor %.2f under the screw axis; walls: behind %.2f, under %.2f, "
+          "boss end %.2f, to the bore %.2f" % (tag, pb.XLength, pb.YLength, -pb.ZMin, *walls))
+    check(tag, fk, c, "x", (0, 0, -1))
 # tool flanges
 for tag, part, h, p, ax in (("flange_z grub", "FlangeZ", "FZ_Grub", "FZ_Nut", "x"), ("flange_y grub", "FlangeY", "FY_Grub", "FY_Nut", "x")):
     c, pb = axis_point(tl, h, p)
