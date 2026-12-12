@@ -9,7 +9,10 @@ Builds cad/limits.FCStd and the print files
                            the plate's rear edge for the J1 flag, and a rail along the J2-side cheek
                            for the cable bundle (cable_dims.py). Print flat, no supports.
   limit_flag.stl/.step   - J1 flag: a saddle that slides onto the end of that arm, M3x12 + nut; its
-                           underside is the J1 cam (flat + two 45 deg bevels). Print on its outer face.
+                           underside is the J1 cam (flat + two 45 deg bevels). It hangs 25 mm under the
+                           arm, so the roller used to bend the thin arm up and twist it: now the flag also
+                           bears on the turret plate's rim and a lip reaches under the plate, so the
+                           roller's push goes straight into the turret. Print on its outer face.
   limit_collar_front.stl - half collar round the base housing with the riser the J1 switch stands on,
   limit_collar_rear.stl  - the other half with the pad for the SKR Pico's plate (electronics.py);
                            4x M3x20 + nuts pull them together. Print both as modelled.
@@ -41,7 +44,8 @@ Fitting:
   4. Arm on. Turn the joint by hand until a cam's flat is over the roller. Slide the switch away
      from the cam until it clicks open, then towards it until it clicks, then 0.6 mm more;
      tighten. Turn the cam off the roller: the switch must click back (if not, it is too close).
-  5. J1: flag onto the arm's end from behind (M3x12 down into the nut under the arm). The two
+  5. J1: flag onto the arm's end from behind, its lip under the turret plate's rim (M3x12 down into
+     the nut under the arm). The two
      collar halves round the housing with their tops 1 mm under its top edge, 4x M3x20 + nuts.
      Two M2 nuts down the channels in the riser, the switch against the riser's face, roller up,
      2x M2x12. Turn the collar until the roller is under the middle of the flag with the arm
@@ -252,7 +256,20 @@ for sg in (1, -1):   # the two long bottom edges: the roller runs up them from e
     w = Part.makePolygon([V(0, sg * fw, FZ0), V(0, sg * (fw - c), FZ0), V(0, sg * fw, FZ0 + c), V(0, sg * fw, FZ0)])
     flag = flag.cut(Part.Face(w).extrude(V(FR1 - FR0 + 2, 0, 0)).translated(V(-FR1 - 1, 0, 0)))
 flag = flag.removeSplitter()
-fl = show("LimitFlag", flag, "J1 limit flag (print, M3x12 + nut)")
+# The flag hangs 25 mm under an arm 2.5 mm thick that reaches ~45 mm past the bracket's nearest screw: the roller
+# bent it up and twisted it (the user, on the built arm, 2026-12-13). So the flag also bears on the turret plate:
+# inside its arm slot it reaches in to the plate's rim, and under the plate a lip reaches further in. The
+# roller's push (up, and along the flag's path) goes from the lip into the plate's underside and from the
+# flag's inner face onto the rim; the arm only holds it in place. The lip stays clear of the 51211 under the
+# plate, and the lot clears the collar's riser, which the flag sweeps over at the trip points.
+PLATE_R, PLATE_BOT = tp.plate_d.Value / 2, tp.plate_bot.Value
+CLIP_GAP, RIM_GAP = 0.1, 0.2          # lip under the plate's underside / inner face off its rim
+LIP_R = tp.bear_d.Value / 2 + 1.5     # lip's inner edge, 1.5 outside the bearing
+CLIP_Z0 = ES.J1_FLAG_Z0 + 1.5         # bottom of the part inside the cam's radius
+clip = box(-FR0 - 0.01, -LIP_R, -fw, fw, CLIP_Z0, TOP - 0.5)
+clip = clip.cut(cyl(PLATE_R + RIM_GAP, 0, 0, PLATE_BOT - CLIP_GAP, TOP + 1))
+flag = flag.fuse(clip).removeSplitter()
+fl = show("LimitFlag", flag, "J1 limit flag (print, M3x12 + nut): saddle on the arm, lip under the turret plate")
 
 # ---------------------------------------------------------- J1 collar ---
 CT, CZ1 = ES.J1_COLLAR_T, BODY_H - 1.0
@@ -345,7 +362,7 @@ for tag in switches:
     static[f"Lever{tag}"] = switches[tag]["lever_max"]      # free, as high as it may stand
     static[f"LeverLow{tag}"] = switches[tag]["lever_low"]   # pushed past a cam's flat: no cam may reach it
 static.update({"LimitFlag": flag, "LimitCollarFront": halves[0], "LimitCollarRear": halves[1],
-               "BaseHousing": bas.getObject("BaseHousing").Shape})
+               "BaseHousing": bas.getObject("BaseHousing").Shape, "Bearing": bas.getObject("Bearing_51211").Shape})
 
 print("static fit:")
 bad = 0
@@ -370,6 +387,12 @@ if not bad:
 _h3 = static["J1HubScrews"].common(box(-8, 8, 5, 25, TOP - 1, TOP + 20))
 print(f"hub screw that stays on the turret: {plate.distToShape(_h3)[0]:.2f} mm from the bracket"
       + ("" if plate.distToShape(_h3)[0] >= 1.5 else "   !! under 1.5"))
+# the flag's lip and inner face against the turret plate: they should be CLIP_GAP and RIM_GAP off it
+_t = static["TurretBody"]
+_lip = flag.common(box(-PLATE_R, -LIP_R + 0.01, -50, 50, CLIP_Z0, PLATE_BOT))
+_rim = flag.common(box(-PLATE_R - 5, -PLATE_R, -50, 50, PLATE_BOT + 1, TOP - 1))
+print(f"J1 flag on the turret plate: lip {_lip.distToShape(_t)[0]:.2f} mm under it, inner face {_rim.distToShape(_t)[0]:.2f} mm "
+      f"off its rim, lip {_lip.distToShape(static['Bearing'])[0]:.2f} mm from the 51211")
 
 # the joints, 6 deg past their trip points; the crank and the arm don't meet the static parts together.
 # A free lever is there to be pushed, so it is not in the sweep; LeverLow* is: a cam must never push that far.
@@ -401,7 +424,8 @@ for n in ("J2_Motor", "J3_Motor"):
     body.Placement = tur.getObject(n).Placement.multiply(body.Placement)
     onturret.append(body)
 onturret = Part.makeCompound(onturret)        # without the flag: nothing else may touch even the free lever
-onbase = {k: static[k] for k in ("LimitCollarFront", "LimitCollarRear", "EndstopJ1", "LeverJ1", "LeverLowJ1")}
+onbase = {k: static[k] for k in ("LimitCollarFront", "LimitCollarRear", "EndstopJ1", "LeverJ1", "LeverLowJ1",
+                                 "BaseHousing", "Bearing")}
 j1_pressed = []
 for i in range(int(360 / STEP) + 1):
     ang = -180 + i * STEP
@@ -415,7 +439,7 @@ for i in range(int(360 / STEP) + 1):
     fm = flag.copy()
     fm.rotate(V(0, 0, 0), V(0, 0, 1), ang)
     if i % 8 == 0 or abs(ang) > 150:
-        for sn in ("LimitCollarFront", "LimitCollarRear", "EndstopJ1", "LeverLowJ1"):
+        for sn in ("LimitCollarFront", "LimitCollarRear", "EndstopJ1", "LeverLowJ1", "BaseHousing", "Bearing"):
             v = fm.common(onbase[sn]).Volume
             if v > 0.01 and v > worst.get(("J1 flag", sn), (0, 0))[0]:
                 worst[("J1 flag", sn)] = (v, ang)
