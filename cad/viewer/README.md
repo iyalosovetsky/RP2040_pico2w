@@ -71,6 +71,9 @@ serial port, so close picocom first; the server listens on this PC only (`--bind
 - **Захват** (`M102` / `M103`), **$H** and **$X** go to the board as they are; the last line of
   the board's console shows under them, and the StallGuard readings when the board reports them.
   After `$H` the pose ties itself: machine zero is then the + trip point of J1..J3.
+- The page starts in the pose it was last left in (kept in the browser's localStorage: the sliders as set by
+  hand, or the tied arm's pose, refreshed every second). With no homing yet that is where the arm most likely
+  still is, so tying again is one click.
 - Nothing here knows the arm's limits until the firmware has homed: watch the arm.
 
 `python3 tools/arm_bridge.py --sim` serves the same page with no board: joints that move in

@@ -533,6 +533,18 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
   const st = { j1: 20, j2: 78, j3: -30, j4: 0, jg: 70 };
   const live = { off: null, ctl: false, mpos: null, drag: null, moving: 0, f: 10, seen: false };
   ids.forEach(id => st[id] = +el(id).value);
+  // the page starts in the pose it was last left in (set by hand, or the tied arm's): with no homing yet that is
+  // the pose the arm is most likely still in, so tying it again is one click
+  const POSE_KEY = 'roboruka.pose';
+  let poseSaved = 0;
+  function savePose() {
+    try { localStorage.setItem(POSE_KEY, JSON.stringify(ids.map(k => +(+st[k]).toFixed(1)))); } catch (e) { /* private mode */ }
+    poseSaved = performance.now();
+  }
+  try {
+    const p0 = JSON.parse(localStorage.getItem(POSE_KEY));
+    if (Array.isArray(p0)) ids.forEach((k, i) => { if (Number.isFinite(p0[i])) st[k] = p0[i]; });
+  } catch (e) { /* nothing kept */ }
   const rad = d => d * Math.PI / 180;
 
   function clampJ3() {
@@ -649,7 +661,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
 
   ids.forEach(id => el(id).addEventListener('input', () => {
     if (live.off && id !== 'jg') { liveInput(id); return; }
-    stopDemo(); st[id] = +el(id).value; clampJ3(); syncInputs(); pose();
+    stopDemo(); st[id] = +el(id).value; clampJ3(); syncInputs(); pose(); savePose();
   }));
   ids.forEach(id => el(id).addEventListener('change', () => { if (live.off && id !== 'jg') liveGo(); }));
   document.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => {
@@ -1021,6 +1033,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
     LJ.forEach(id => { if (!live.drag || (!live.drag[id] && !live.moving)) el(id).value = lvShown[id] = Math.round(st[id]); });
     if (live.drag) ghostShow(true);
     pose();
+    if (performance.now() - poseSaved > 1000) savePose();          // the tied arm's pose, for the next start
   }
   function liveUI() {
     el('livesec').classList.toggle('ctl', live.ctl);
@@ -1034,7 +1047,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
   }
   el('lvsync').addEventListener('click', () => {
     if (live.off) { live.off = null; live.ctl = false; liveClear(); }
-    else if (live.mpos) { stopDemo(); live.off = {}; LJ.forEach((id, i) => { live.off[id] = st[id] - (live.mpos[i] ?? 0); }); }
+    else if (live.mpos) { stopDemo(); live.off = {}; LJ.forEach((id, i) => { live.off[id] = st[id] - (live.mpos[i] ?? 0); }); savePose(); }
     liveUI();
   });
   el('lvctl').addEventListener('click', () => { live.ctl = !live.ctl && !!live.off; if (!live.ctl) { post('/api/jogcancel'); liveClear(); } liveUI(); });
@@ -1064,7 +1077,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
     if (lv) {
       ['j1', 'j2', 'j3'].forEach(k => { tg[k] = j[k]; live.drag[k] = live.drag[k] || { v0: lvShown[k] ?? Math.round(st[k]), s0: st[k] }; el(k).value = Math.round(j[k]); });
       ghostShow(true); liveGo();
-    } else { stopDemo(); Object.assign(st, j); syncInputs(); pose(); }
+    } else { stopDemo(); Object.assign(st, j); syncInputs(); pose(); savePose(); }
   }));
   async function livePoll() {
     let wait = 100;
