@@ -37,4 +37,34 @@ new version with:
 cad/viewer/deploy_web.sh
 ```
 
+## Live mode: the real arm
+
+Served by something that answers `GET /api/status`, the page grows a **Наживо** section and
+becomes the arm's control panel:
+
+```bash
+python3 tools/arm_bridge.py            # USB serial to the SKR Pico; http://localhost:8765/
+```
+
+`tools/arm_bridge.py` is a stand-in on a PC for the Pico 2 W bridge
+([pico2w-grbl-bridge](https://github.com/iyalosovetsky/pico2w-grbl-bridge), a USB host on the
+SKR Pico's port): the same REST API (`/api/status`, `/api/gcode`, `/api/hold`, `/api/resume`,
+`/api/reset`) plus `/api/jog` and `/api/jogcancel`, which the bridge still has to learn. Add
+`?bridge=http://host:port` to use an API on another host. Only one program can hold the
+serial port, so close picocom first; the server listens on this PC only (`--bind` to change).
+
+- The section shows grblHAL's state, the three limit inputs and the board's positions, ten
+  times a second.
+- **Прив'язати позу**: set the sliders to the pose the real arm is in and press it; from then
+  on the model follows the arm (pose = board position + the offset taken at that moment).
+  After real homing the offsets are the trip points; until homing works this is done by eye.
+- **Керувати**: the J1..J4 sliders jog the real joints (`$J=G53 ...` at the chosen speed, the
+  running jog cancelled first). A move is always the distance the slider was dragged from
+  where the drag began, so a wrong tie makes the picture wrong, not the move bigger. J2 and J3
+  targets are clamped to 30..140 deg between the links *as the page believes the pose to be*.
+  **Стоп** cancels the jog.
+- Nothing here knows the arm's limits until the firmware has homed: watch the arm.
+
+Tested with the board on the unconnected A axis only (2026-12-13).
+
 The same page is also a private claude.ai artifact: https://claude.ai/artifact/T8ELjPK7bbDcdPbRnszxEH

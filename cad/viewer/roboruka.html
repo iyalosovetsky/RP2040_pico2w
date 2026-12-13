@@ -68,6 +68,12 @@ ul.parts li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 8p
 ul.parts i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; transform: translateY(1px); }
 ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
 .ax[hidden] { display: none; }
+.sec[hidden] { display: none; }
+.lamps { display: inline-flex; gap: 6px; align-items: center; }
+.lamp { font-family: var(--font-mono); font-size: 12px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.lamp.on { background: var(--bad); border-color: var(--bad); color: #fff; }
+#lvstate.run { color: var(--ok); } #lvstate.bad { color: var(--bad); } #lvstate.off { color: var(--muted); }
+#livesec.ctl { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 #railbtn { display: none; }
 .grps { display: flex; flex-direction: column; gap: 3px; }
 .grp { display: grid; grid-template-columns: 12px minmax(0, 1fr) 92px 34px; align-items: center; gap: 6px; font-size: 14px; }
@@ -124,6 +130,22 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
 
   <button id="railbtn" aria-controls="rail" aria-expanded="true">Сховати ✕</button>
   <div class="rail" id="rail">
+    <section class="sec" id="livesec" aria-labelledby="h-live" hidden>
+      <h2 id="h-live">Наживо</h2>
+      <div class="row"><span class="pill off" id="lvstate">немає зв'язку</span>
+        <span class="lamps" aria-label="Кінцевики"><span class="lamp" id="lvX">J1</span><span class="lamp" id="lvY">J2</span><span class="lamp" id="lvZ">J3</span></span></div>
+      <div class="kv"><span>Плата X Y Z A</span><span id="lvpos">—</span></div>
+      <div class="row">
+        <button id="lvsync" title="Виставте повзунками позу, в якій зараз стоїть справжня рука, і натисніть: далі модель іде за рукою">Прив'язати позу</button>
+        <button id="lvctl" disabled title="Повзунки J1–J4 рухають справжню руку">Керувати</button>
+        <button id="lvstop">Стоп</button>
+        <button id="lvunlock" title="Зняти тривогу: $X">$X</button>
+      </div>
+      <div class="row" role="group" aria-label="Швидкість руху">
+        <button data-lvf="5">5°/с</button><button data-lvf="10" class="on">10°/с</button><button data-lvf="20">20°/с</button>
+      </div>
+      <p class="small" id="lvhint">Плата на зв'язку. Виставте повзунками позу справжньої руки і натисніть «Прив'язати позу».</p>
+    </section>
     <section class="sec" aria-labelledby="h-mot">
       <h2 id="h-mot">Двигуни</h2>
       <div class="row">
@@ -491,6 +513,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
   const ids = ['j1', 'j2', 'j3', 'j4', 'jg'];
   const el = id => document.getElementById(id);
   const st = { j1: 20, j2: 78, j3: -30, j4: 0, jg: 70 };
+  const live = { off: null, ctl: false, mpos: null, drag: null, f: 10, sentAt: 0, timer: 0, seen: false };
   ids.forEach(id => st[id] = +el(id).value);
   const rad = d => d * Math.PI / 180;
 
@@ -575,8 +598,10 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
   function syncInputs() { ids.forEach(id => { el(id).value = Math.round(st[id]); }); }
 
   ids.forEach(id => el(id).addEventListener('input', () => {
+    if (live.off && id !== 'jg') { liveInput(id); return; }
     stopDemo(); st[id] = +el(id).value; clampJ3(); syncInputs(); pose();
   }));
+  ids.forEach(id => el(id).addEventListener('change', () => { if (live.drag && live.drag.id === id) live.drag.done = true; }));
   document.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => {
     tool = b.dataset.tool;
     document.querySelectorAll('[data-tool]').forEach(x => x.classList.toggle('on', x === b));
@@ -853,6 +878,85 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
   }
   new ResizeObserver(resize).observe(view); resize();
   renderer.autoClear = false;   // the scene background still clears the first pass (three.js forces it for a colour background)
+
+  // ---- live: the real arm through the bridge's REST API (tools/arm_bridge.py on a PC, or the Pico W bridge).
+  // GET /api/status ~10 times a second; once the pose is tied to the board's positions the model follows the
+  // arm, and with "Керувати" on, dragging a joint's slider jogs that joint (always relative to where the drag
+  // began, so a wrong tie can make the picture wrong but never the move bigger than the drag).
+  const API = new URLSearchParams(location.search).get('bridge') ?? (location.protocol.startsWith('http') ? '' : null);
+  const LJ = ['j1', 'j2', 'j3', 'j4'], LAX = { j1: 'X', j2: 'Y', j3: 'Z', j4: 'A' };
+  function liveInput(id) {
+    const i = LJ.indexOf(id), v = +el(id).value;
+    if (!live.ctl || !live.mpos) { syncInputs(); return; }          // looking only: the slider snaps back
+    if (!live.drag || live.drag.id !== id || live.drag.done) live.drag = { id, v0: Math.round(st[id]), m0: live.mpos[i] };
+    let want = live.drag.v0 + (v - live.drag.v0);
+    if (id === 'j3') want = Math.min(st.j2 - 40, Math.max(st.j2 - 150, want));      // 30..140 deg between the links
+    if (id === 'j2') want = Math.min(st.j3 + 150, Math.max(st.j3 + 40, want));
+    live.drag.target = live.drag.m0 + (want - live.drag.v0);
+    liveSend();
+  }
+  function liveSend() {
+    const d = live.drag;
+    if (!d || d.target === d.sent) return;
+    const now = performance.now();
+    if (now - live.sentAt < 120) { clearTimeout(live.timer); live.timer = setTimeout(liveSend, 125); return; }
+    live.sentAt = now; d.sent = d.target;
+    post('/api/jog', `$J=G53 ${LAX[d.id]}${d.target.toFixed(2)} F${live.f * 60}`);
+  }
+  function post(path, body) {
+    return fetch(API + path, { method: 'POST', body: body || '' }).catch(() => {});
+  }
+  function liveStatus(d) {
+    const sec = el('livesec'), state = el('lvstate');
+    sec.hidden = false;
+    live.mpos = d.connected && d.mpos && d.mpos.length >= 3 ? d.mpos : null;
+    const stt = d.connected ? (d.status || '…') : 'плата не відповідає';
+    state.textContent = d.alarm ? `${stt} · ${d.alarm}` : stt;
+    state.className = 'pill ' + (!d.connected ? 'off' : /^(Alarm|Door|Hold)/.test(stt) ? 'bad' : 'run');
+    ['X', 'Y', 'Z'].forEach(a => el('lv' + a).classList.toggle('on', !!d.pins && d.pins.includes(a)));
+    el('lvpos').textContent = live.mpos ? live.mpos.map(v => v.toFixed(1)).join('  ') : '—';
+    if (!live.mpos || !live.off) return;
+    LJ.forEach((id, i) => { if (i < live.mpos.length) st[id] = live.mpos[i] + live.off[id]; });
+    const d0 = live.drag;
+    if (d0 && d0.done && /^Idle/.test(stt)) live.drag = null;                       // the move the drag asked for is over
+    LJ.forEach(id => { if (!live.drag || live.drag.id !== id) el(id).value = Math.round(st[id]); });
+    pose();
+  }
+  function liveUI() {
+    el('livesec').classList.toggle('ctl', live.ctl);
+    el('lvctl').disabled = !live.off; el('lvctl').classList.toggle('on', live.ctl);
+    el('lvsync').classList.toggle('on', !!live.off);
+    el('lvsync').textContent = live.off ? 'Відв\'язати' : 'Прив\'язати позу';
+    ['demo', 'homing', 'home'].forEach(k => { el(k).disabled = !!live.off; });
+    el('lvhint').textContent = !live.off ? 'Плата на зв\'язку. Виставте повзунками позу справжньої руки і натисніть «Прив\'язати позу».'
+      : live.ctl ? 'Керування ввімкнено: повзунки J1–J4 рухають справжню руку. «Стоп» скасовує рух.'
+      : 'Модель іде за рукою. «Керувати» дає повзункам рухати руку.';
+  }
+  el('lvsync').addEventListener('click', () => {
+    if (live.off) { live.off = null; live.ctl = false; live.drag = null; }
+    else if (live.mpos) { stopDemo(); live.off = {}; LJ.forEach((id, i) => { live.off[id] = st[id] - (live.mpos[i] ?? 0); }); }
+    liveUI();
+  });
+  el('lvctl').addEventListener('click', () => { live.ctl = !live.ctl && !!live.off; if (!live.ctl) { live.drag = null; post('/api/jogcancel'); } liveUI(); });
+  el('lvstop').addEventListener('click', () => { live.drag = null; post('/api/jogcancel'); });
+  el('lvunlock').addEventListener('click', () => post('/api/gcode', '$X'));
+  document.querySelectorAll('[data-lvf]').forEach(b => b.addEventListener('click', () => {
+    live.f = +b.dataset.lvf;
+    document.querySelectorAll('[data-lvf]').forEach(x => x.classList.toggle('on', x === b));
+  }));
+  async function livePoll() {
+    let wait = 100;
+    try {
+      const r = await fetch(API + '/api/status', { cache: 'no-store' });
+      if (!r.ok) { if (!live.seen) return; throw new Error(r.status); }      // a plain web host: no bridge here
+      live.seen = true; liveStatus(await r.json());
+    } catch (e) {
+      if (!live.seen && API === '') return;                                   // same-origin and never answered: not a bridge
+      liveStatus({ connected: false }); wait = 1500;
+    }
+    setTimeout(livePoll, wait);
+  }
+  if (API !== null) { liveUI(); livePoll(); }
 
   placeJ4(); clampJ3(); syncInputs(); pose();
   function loop(now) {
