@@ -6,8 +6,9 @@ that carries the third on the base, the J1 flag - plus the checks that the cams 
 Builds cad/limits.FCStd and the print files
   limit_plate.stl/.step  - bracket on the turret plate between the cheeks: a seat for the J2 switch
                            behind the J1 axis and one for the J3 switch in front, an arm out over
-                           the plate's rear edge for the J1 flag, and a rail along the J2-side cheek
-                           for the cable bundle (cable_dims.py). Print flat, no supports.
+                           the plate's rear edge for the J1 flag, a rail along the J2-side cheek
+                           for the cable bundle (cable_dims.py) and three tie blocks that take the J2/J3
+                           switch leads to it. Print flat, no supports.
   limit_flag.stl/.step   - J1 flag: a saddle that slides onto the end of that arm, M3x12 + nut; its
                            underside is the J1 cam (flat + two 45 deg bevels). It hangs 25 mm under the
                            arm, so the roller used to bend the thin arm up and twist it: now the flag also
@@ -44,13 +45,18 @@ Fitting:
   4. Arm on. Turn the joint by hand until a cam's flat is over the roller. Slide the switch away
      from the cam until it clicks open, then towards it until it clicks, then 0.6 mm more;
      tighten. Turn the cam off the roller: the switch must click back (if not, it is too close).
+  4a. Leads: J3's straight across to the tie block in front of it, through the gap in the fence and onto
+     the rail; J2's along under its terminals (tie block), round its hinge end, across the J1 arm (tie block)
+     and onto the rail. All four ride the rail with the bundle and leave by the rear tie block. Small zip
+     ties (up to 3.6 wide) through the blocks' slots.
   5. J1: flag onto the arm's end from behind, its lip under the turret plate's rim (M3x12 down into
      the nut under the arm). The two
      collar halves round the housing with their tops 1 mm under its top edge, 4x M3x20 + nuts.
      Two M2 nuts down the channels in the riser, the switch against the riser's face, roller up,
      2x M2x12. Turn the collar until the roller is under the middle of the flag with the arm
      pointing where "straight ahead" should be backwards, set the switch's height the same way as
-     in 4, tighten everything.
+     in 4, tighten everything. Its leads go down along the collar to the SKR at the back, two zip ties
+     round the collar.
 """
 
 import math
@@ -162,7 +168,7 @@ def place(shape, j3):
         s.rotate(V(0, 0, 0), V(0, 0, 1), 180)
         s.translate(V(-X0, Y3, Z_SEAT))
     else:
-        s.translate(V(X0, Y2, Z_SEAT))
+        s.translate(V(X0 + ES.J2_SW_DX, Y2, Z_SEAT))
     return s
 
 
@@ -191,7 +197,7 @@ def half(sgn):
             return box(x0, x1, y0, y1, z0, z1)
         return box(-x1, -x0, MIRROR_Y - y1, MIRROR_Y - y0, z0, z1)
 
-    xs = lambda x: x + X0                 # switch x -> turret x  # noqa: E731
+    xs = lambda x: x + X0 + (ES.J2_SW_DX if sgn > 0 else 0)   # switch x -> turret x (J2's is moved forward)  # noqa: E731
     ys = lambda y: y + Y2                 # switch y -> turret y  # noqa: E731
     solids = [bx(xs(-0.6), xs(L + 0.6), ys(BLK_Y[0]), ys(BLK_Y[1]), TOP + BASE_T - 0.01, Z_SEAT),
               # fence at the hinge end: the switch slides along it, so it stays square to the cam's path
@@ -233,8 +239,27 @@ cuts += [cyl(1.7, FX, 0, z0 - 1, z0 + BOSS_T + 1), box(FX - 2.85, FX + 2.85, -3.
 # lies along the cheek behind a fence that keeps it out from under the J2 cams, and leaves the turret from the
 # rear tie block, which hangs over the turret plate's rear edge. A zip tie goes through each block's slot.
 (ry0, ry1), (rx0, rx1) = CB.RAIL_Y, CB.RAIL_X
+# The switch leads (2 each, COM and NO) join that bundle. J3's leave its terminals towards +y, so they go
+# straight across the bracket (a tie block on the way) and through a gap in the fence beyond the reach of the J2
+# cams; J2's leave towards -y, so they go along under the terminals (tie block), round the switch's hinge end,
+# across the J1 arm (tie block) and onto the rail behind the fence's rear end. Zip ties again, nothing closed:
+# a lead with its plug crimped on can be laid in. J1's switch is on the collar, not on the turret: two zip ties
+# round the collar take its leads to the SKR at the back.
+LEAD_GAP = (13.5, 18.5)                                  # fence gap for the J3 leads (the J2 cams reach |x| < 12)
+LEAD_TIES = ((16.0, 4.0, "y"), (-15.0, -16.0, "x"), (-38.0, 0.0, "y"))    # (x, y, the way the leads run there)
+LEAD_TIE_H = 3.8        # lower than the rail's blocks: they sit under the leads at the terminals (those start 4.0 over
+                        # the floor), and the first one stays inside y < 8.5, clear of the J2 plate's shoulder hook
 solids += [box(rx0, -20 + 0.01, ry0, ry1, z0, z1), box(20 - 0.01, rx1, ry0, ry1, z0, z1),
-           box(-CB.FENCE_X, CB.FENCE_X, ry0, ry0 + CB.FENCE_T, z0, z1 + CB.FENCE_H)]
+           box(-CB.FENCE_X, LEAD_GAP[0], ry0, ry0 + CB.FENCE_T, z0, z1 + CB.FENCE_H),
+           box(LEAD_GAP[1], CB.FENCE_X, ry0, ry0 + CB.FENCE_T, z0, z1 + CB.FENCE_H)]
+for xc, yc, way in LEAD_TIES:
+    hl, hw, sw = CB.TIE_L / 2, 3.0, CB.TIE_SLOT[0] / 2           # half length along the leads, half width, half slot
+    if way == "x":
+        solids.append(box(xc - hl, xc + hl, yc - hw, yc + hw, z0, z1 + LEAD_TIE_H))
+        cuts.append(box(xc - sw, xc + sw, yc - hw - 1, yc + hw + 1, z1, z1 + CB.TIE_SLOT[1]))
+    else:
+        solids.append(box(xc - hw, xc + hw, yc - hl, yc + hl, z0, z1 + LEAD_TIE_H))
+        cuts.append(box(xc - hw - 1, xc + hw + 1, yc - sw, yc + sw, z1, z1 + CB.TIE_SLOT[1]))
 for xb in (rx0, rx1 - CB.TIE_L):
     solids.append(box(xb, xb + CB.TIE_L, ry0, ry1, z0, z1 + CB.TIE_H))
     cuts.append(box(xb + (CB.TIE_L - CB.TIE_SLOT[0]) / 2, xb + (CB.TIE_L + CB.TIE_SLOT[0]) / 2, ry0 - 1, ry1 + 1,

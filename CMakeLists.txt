@@ -158,7 +158,7 @@ if(ROBOT_ARM)
         target_compile_definitions(grblHAL PUBLIC TMC_${ax}_HOLD_CURRENT_PCT=60)     # holding torque against gravity
     endforeach()
     # Homing on the limit switches (cad/endstop_dims.py has the numbers these are copied from, cad/limits.py
-    # the hardware). One switch per joint trips at both ends of its travel: J1 +-171, J2 33.5/151.5,
+    # the hardware). One switch per joint trips at both ends of its travel: J1 +-171, J2 36.0/153.9,
     # J3 -71.5/36.5 deg. J2 and J3 home together, towards + (arm up and back, away from the table): at the
     # same rate the angle between the links doesn't change until one of them is home, and from there it
     # only moves towards its value at the home pose - no folding or over-stretching on the way, whatever
@@ -166,7 +166,7 @@ if(ROBOT_ARM)
     # (pull-off) short of it and 1.5 deg short of the other trip point: travel = span + 3 - 1.5.
     # Homing and the limits themselves stay off until the switches are fitted: $21=5, $22=7, $20=1 (README).
     target_compile_definitions(grblHAL PUBLIC DEFAULT_X_MAX_TRAVEL=343.5f)
-    target_compile_definitions(grblHAL PUBLIC DEFAULT_Y_MAX_TRAVEL=119.5f)
+    target_compile_definitions(grblHAL PUBLIC DEFAULT_Y_MAX_TRAVEL=119.4f)
     target_compile_definitions(grblHAL PUBLIC DEFAULT_Z_MAX_TRAVEL=109.5f)
     target_compile_definitions(grblHAL PUBLIC DEFAULT_A_MAX_TRAVEL=360.0f)       # J4 has no switch
     target_compile_definitions(grblHAL PUBLIC DEFAULT_HOMING_DIR_MASK=0)         # all towards +

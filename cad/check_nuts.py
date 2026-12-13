@@ -113,7 +113,7 @@ zc = TOP + 2.0 - ES.M2_NUT_T / 2     # slots open underneath, the nut pulled up 
 for hx, hy in ES.SW_HOLES:
     for adj in (-ES.ADJ, 0, ES.ADJ):
         x, y = hx + X0, Y2 + hy + adj
-        check("limit_plate J2 hole %g adj %+g" % (hx, adj), plate, V(x, y, zc), "z", (0, 0, 1), travel=3, **M2)
+        check("limit_plate J2 hole %g adj %+g" % (hx, adj), plate, V(x + ES.J2_SW_DX, y, zc), "z", (0, 0, 1), travel=3, **M2)
         check("limit_plate J3 hole %g adj %+g" % (hx, adj), plate, V(-x, MIR - y, zc), "z", (0, 0, 1), travel=3, **M2)
 FX = -(ES.J1_FLAG_R[0] + ES.J1_FLAG_R[1]) / 2
 check("limit_plate flag nut (under arm)", plate, V(FX, 0, TOP + 1.4), "z", (0, 0, 1))

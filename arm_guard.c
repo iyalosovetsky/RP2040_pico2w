@@ -104,7 +104,7 @@
 #define ARM_GUARD_BACKOFF_POLLS 50      // Leave a driver alone for 2 s when it doesn't answer (no motor power).
 // from cad/endstop_dims.py: J2_LIM[1], J3_LIM[1] (the trip points the joints home on) and the link range of cad/forearm.py
 #ifndef ARM_J2_HOME_DEG
-#define ARM_J2_HOME_DEG 151.5f
+#define ARM_J2_HOME_DEG 153.9f
 #endif
 #ifndef ARM_J3_HOME_DEG
 #define ARM_J3_HOME_DEG 36.5f

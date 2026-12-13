@@ -74,7 +74,12 @@ J2_FACE, J2_CAM_T, J2_BEVEL = 9.0, 6.5, 5.5      # J2 cams: y 9..15.5 (the plate
 J3_FACE, J3_CAM_T, J3_BEVEL = -20.5, 5.0, 4.6    # J3 cams: y -25.5..-20.5, the crank arm's plane (the drive rod runs
                                                   # at -20.5..-16.5), bevels from the inner face
 # trip points: 1.5 deg outside the working range the kinematics allow (J2 35..150, J3 -70..35)
-J2_LIM = (33.5, 151.5)
+J2_CAM_LIM = (33.5, 151.5)     # what the J2 cams (printed) were cut for, with the roller at -ROLLER_XR
+# On the arm the lower levelling rod came to rest on the J2 hub saddle (at 32.2 in the model, 0.56 mm of air at
+# 33.5) just before the low cam clicked the switch (2026-12-13). The cams stay as printed; the switch moved
+# J2_SW_DX forward in the bracket, which brings both trip points up by 2.4 deg per mm (and the rod got a relief).
+J2_SW_DX = 1.0
+J2_LIM = (36.0, 153.9)         # where the cams trip the moved switch: limits.py's "trip points" line
 J3_LIM = (-71.5, 36.5)
 
 # ---- J1 (base frame: table z = 0, J1 = Z) ----
@@ -133,7 +138,7 @@ def _cam(roller_x, joint_at_trip, from_low_angles, trim=0.0):
 
 # J2 (arm frame: the link along 0 deg), J3 (crank frame: the crank arm along 0, the forearm at 180):
 # (low-limit cam, high-limit cam). The trims come from limits.py's "switch pressed" lines.
-J2_CAMS = (_cam(-ROLLER_XR, J2_LIM[0], False, -0.36), _cam(-ROLLER_XR, J2_LIM[1], True, -1.14))
+J2_CAMS = (_cam(-ROLLER_XR, J2_CAM_LIM[0], False, -0.36), _cam(-ROLLER_XR, J2_CAM_LIM[1], True, -1.14))
 J3_CAMS = (_cam(ROLLER_XR, J3_LIM[0] + 180, False, 1.14), _cam(ROLLER_XR, J3_LIM[1] + 180, True, 0.36))
 
 if __name__ == "__main__":

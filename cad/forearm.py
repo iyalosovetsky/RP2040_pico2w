@@ -47,7 +47,7 @@ Run headless:
     <FreeCAD.AppImage> freecadcmd cad/forearm.py --pass cad/forearm.FCStd
 
 Joint limits this geometry is checked for (sweep at the end):
-J2 35..150 deg, J3 -70..35 deg, angle between the links 30..140 deg.
+J2 37.5..150.9 deg, J3 -70..35 deg, angle between the links 30..140 deg.
 """
 
 import math
@@ -85,6 +85,8 @@ PARAMS = [
     ("low_y0",     "16.5 mm", "lower levelling rod inner face |y| (+y side): 0.5 off the upper arm's plate"),
     ("low_t",      "4.5 mm",  "lower levelling rod thickness: up to the turret lug's face at 21"),
     ("low_pad",    "2 mm",    "lower rod: pad round the elbow plate's pin, sits in a pocket in the plate"),
+    ("low_relief", "3 mm",    "lower rod: its edge towards the shoulder is cut back this much where it passes over the J2 hub "
+                              "saddle (the rod runs 30 sin(J2) off the link: 0.56 mm over the saddle at J2 33.5 without it)"),
     ("csk_eye_r",  "6.5 mm",  "rod end radius where a head is countersunk (recess is 8.4 across)"),
     ("up_y0",      "29.5 mm", "upper levelling rod inner face |y| (+y side): 1 mm outside the elbow plate's hub"),
     ("rod_t",      "4 mm",    "rod thickness"),
@@ -300,10 +302,11 @@ def csk(name, x, face, into):
     return [c, rim]
 
 
-def rod(name, length, y0, t=None, sunk=(), pad=()):
+def rod(name, length, y0, t=None, sunk=(), pad=(), relief=None):
     """Flat bar along +X from pin to pin, between y0 and y0 + t (rod_t). sunk: (x, "lo" / "hi") for
     each end that takes a countersunk head, in the y0 face ("lo") or the other one ("hi"); those
-    ends are csk_eye_r round. pad: x of each end that is low_pad thicker on the "hi" face."""
+    ends are csk_eye_r round. pad: x of each end that is low_pad thicker on the "hi" face.
+    relief: (x0, x1, depth) - the -Z edge cut back by depth from x0 to x1, with 45 deg ramps outside that."""
     t = t or f"{P}rod_t"
     y1 = f"{y0} + {t}"
     wide = [x for x, _ in sunk]
@@ -318,6 +321,14 @@ def rod(name, length, y0, t=None, sunk=(), pad=()):
              cyl_y(name + "_H1", f"{P}pin_d / 2", f"{y0} - 1 mm", f"{y1} + 4 mm", x=length)]
     for k, (x, side) in enumerate(sunk):
         holes += csk(f"{name}_K{k}", x, y0 if side == "lo" else y1, 1 if side == "lo" else -1)
+    if relief:
+        x0, x1, dp = relief
+        e = -ss.rod_w.Value / 2
+        w = Part.makePolygon([App.Vector(x0 - dp, 0, e - 0.01), App.Vector(x0, 0, e + dp), App.Vector(x1, 0, e + dp),
+                              App.Vector(x1 + dp, 0, e - 0.01), App.Vector(x0 - dp, 0, e - 0.01)])
+        r = doc.addObject("Part::Feature", name + "_Relief")
+        r.Shape = Part.Face(w).extrude(App.Vector(0, 100, 0)).translated(App.Vector(0, -50, 0))   # right through, pad and all
+        holes.append(r)
     return cut(name, body, holes)
 
 
@@ -355,8 +366,12 @@ forearm.Label = "Forearm L3 (print)"
 # the drive rod's crank end and both ends of the lower rod have 0.5..1 mm to the upper arm's plates on
 # their inner faces: the screws there are countersunk into the rod
 rod_drive = rod("RodDrive", f"{P}len_l2", f"-{P}drv_y0 - {P}rod_t", sunk=(("0 mm", "hi"),))
+# the J2 hub saddle (|y| 16..25.5, 11 over the shaft) sits under the lower rod's first 40 mm when the arm is low:
+# the rod runs 30 sin(J2) off the link, so its edge clears the saddle by 30 sin(J2) - 16 - 0.56 mm at the low
+# trip (33.5) - on the printed arm they touched before the cam reached the switch (2026-12-13). Relief there.
 rod_low = rod("RodLevLow", f"{P}len_l2", f"{P}low_y0", t=f"{P}low_t",
-              sunk=(("0 mm", "lo"), (f"{P}len_l2", "lo")), pad=(f"{P}len_l2",))
+              sunk=(("0 mm", "lo"), (f"{P}len_l2", "lo")), pad=(f"{P}len_l2",),
+              relief=(10.0, 42.0, ss.low_relief.Value))
 rod_up = rod("RodLevUp", f"{P}len_l3", f"{P}up_y0")
 rod_drive.Label, rod_low.Label, rod_up.Label = ("Drive rod J3 (print)", "Lower levelling rod (print)",
                                                 "Upper levelling rod (print)")
@@ -684,3 +699,9 @@ if not worst:
     print("  none")
 for (a, b), (v, at) in sorted(worst.items(), key=lambda kv: -kv[1][0]):
     print(f"  {a} x {b}: {v:.1f} mm3 at {at}")
+# the sweep only sees overlaps: the gap that let the rod lie on the J2 hub was 0.56 mm. Report the tight ones.
+print("clearance lower rod / J2 hub saddle (the sweep above only sees overlaps):")
+for j2 in (ES.J2_LIM[0] - 6, ES.J2_LIM[0], 35, 40, 50):
+    mv = moving(j2, j2 - 100)
+    hub = mv["UpperArmJ2"].common(Part.makeBox(200, 20, 200, App.Vector(-100, 16.2, 50)))   # beside the plate: the saddle
+    print(f"  J2 {j2:5.1f}: lower rod {mv['RodLevLow'].distToShape(hub)[0]:.2f} mm off the J2 hub saddle")
