@@ -140,6 +140,9 @@ if(ROBOT_ARM)
     target_compile_definitions(grblHAL PUBLIC ROBOT_ARM=1)
     target_compile_definitions(grblHAL PUBLIC N_AXIS=4) # A uses the E0 driver, freed by dropping the rotary table.
     target_compile_definitions(grblHAL PUBLIC DEFAULT_DIR_SIGNALS_INVERT_MASK=0) # Set per joint with $3 once wired.
+    # Limit switches: COM + NO to GND on X/Y/Z-STOP. The board pulls the inputs up and the driver reads a high input as
+    # triggered, so NO switches need their axes inverted ($5). A (J4) has no switch: its empty input reads as triggered.
+    target_compile_definitions(grblHAL PUBLIC DEFAULT_LIMIT_SIGNALS_INVERT_MASK=7)
     # 17HS15-1684S-PG27: 1.8 deg motor, 26+103/121:1 planetary gearbox, 16 microsteps (TMC2209 MRES)
     # -> 200 * 16 * 26.8512 / 360 = 238.678 steps per output degree.
     foreach(ax X Y Z A)
