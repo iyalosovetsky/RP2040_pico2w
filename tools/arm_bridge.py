@@ -13,9 +13,12 @@ Talks to grblHAL on the SKR Pico over its USB serial port and serves
       POST /api/reset      soft reset (Ctrl-X)
 
     python3 tools/arm_bridge.py [--port /dev/ttyACM1] [--http 8765] [--bind 127.0.0.1]
+    python3 tools/arm_bridge.py --sim [--http 8766]      # no board: joints that move in memory only
 
 Then open http://localhost:8765/ . Only one program can hold the serial port: close picocom first.
 The page can move the arm, so the server listens on this PC only unless --bind says otherwise.
+--sim answers like the board (jogs at their feed rate, $X, $H, limit inputs at the trip points) so the
+page can be tried and tested with nothing connected.
 """
 import argparse
 import collections
@@ -173,6 +176,93 @@ class Link(threading.Thread):
                 time.sleep(1.0)
 
 
+class Sim(threading.Thread):
+    """A board that is not there: the same calls as Link, joints that move in memory at the jog's feed rate."""
+    TRIP = ((-171.0, 171.0), (36.0, 153.9), (-71.5, 36.5))      # cad/endstop_dims.py
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.lock = threading.Lock()
+        self.j = [20.0, 78.0, -30.0, 0.0]          # the joints as they really are
+        self.mpos = [0.0, 0.0, 0.0, 0.0]           # what the board reports: zero where it was switched on
+        self.target, self.feed, self.status, self.alarm = None, 600.0, "Idle", None
+        self.home = None
+        self.console = collections.deque(["[bridge] simulation: no board"], maxlen=60)
+
+    def push(self, lines):
+        for ln in lines:
+            self.cmd(ln)
+        return len(lines)
+
+    def realtime(self, b):
+        with self.lock:
+            if b in (b"\x85", b"\x18", b"!"):
+                self.target, self.home = None, None
+                self.status = "Idle"
+
+    def set_jog(self, line):
+        self.realtime(b"\x85")
+        self.cmd(line)
+
+    def cmd(self, line):
+        up = line.upper().replace(" ", "")
+        with self.lock:
+            ans = "ok"
+            if up == "$X":
+                self.alarm = None
+            elif up == "$H":
+                self.home, self.target, self.status = [(1, 2), (0,)], None, "Home"
+            elif up.startswith("$J="):
+                if self.alarm:
+                    ans = "error:9"
+                else:
+                    words = dict((k, float(v)) for k, v in re.findall(r"([XYZAF])(-?[0-9.]+)", up[3:]))
+                    rel = "G91" in up
+                    tgt = list(self.mpos)
+                    for i, ax in enumerate("XYZA"):
+                        if ax in words:
+                            tgt[i] = self.mpos[i] + words[ax] if rel else words[ax]
+                    self.target, self.feed, self.status = tgt, words.get("F", self.feed), "Jog"
+            self.console.append(f"{line}  ->  {ans}")
+
+    def snapshot(self):
+        with self.lock:
+            pins = "".join(ax for ax, jv, (lo, hi) in zip("XYZ", self.j, self.TRIP) if jv <= lo or jv >= hi)
+            return dict(connected=True, status=self.status, naxes=4, mpos=[round(v, 3) for v in self.mpos], has_wpos=True,
+                        wpos=[round(v, 3) for v in self.mpos], feed=self.feed if self.status != "Idle" else 0.0, speed=0.0,
+                        alarm=self.alarm, wcs="G54", pins=pins, sg=None, console=list(self.console)[-20:], queue=0, sim=True)
+
+    def run(self):
+        dt = 0.02
+        while True:
+            time.sleep(dt)
+            with self.lock:
+                if self.home is not None:
+                    axes = self.home[0] if self.home else ()
+                    left = [i for i in axes if self.j[i] < self.TRIP[i][1]]
+                    for i in left:
+                        d = min(10.0 * dt, self.TRIP[i][1] - self.j[i])
+                        self.j[i] += d
+                        self.mpos[i] += d
+                    if not left:
+                        for i in axes:
+                            self.j[i] -= 3.0                      # the pull-off; machine zero is the trip point
+                            self.mpos[i] = -3.0
+                        self.home = self.home[1:] if self.home else None
+                        if not self.home:
+                            self.home, self.status = None, "Idle"
+                elif self.target is not None:
+                    d = [t - m for t, m in zip(self.target, self.mpos)]
+                    dist = max(1e-9, sum(x * x for x in d) ** 0.5)
+                    step = self.feed / 60.0 * dt
+                    k = min(1.0, step / dist)
+                    for i in range(4):
+                        self.mpos[i] += d[i] * k
+                        self.j[i] += d[i] * k
+                    if k >= 1.0:
+                        self.target, self.status = None, "Idle"
+
+
 def make_handler(link):
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -231,11 +321,12 @@ def main():
     ap.add_argument("--port", default="/dev/ttyACM1")
     ap.add_argument("--http", type=int, default=8765)
     ap.add_argument("--bind", default="127.0.0.1")
+    ap.add_argument("--sim", action="store_true", help="no board: simulated joints")
     a = ap.parse_args()
-    link = Link(a.port)
+    link = Sim() if a.sim else Link(a.port)
     link.start()
     srv = ThreadingHTTPServer((a.bind, a.http), make_handler(link))
-    print(f"arm bridge: http://{a.bind}:{a.http}/  <->  {a.port}", flush=True)
+    print(f"arm bridge: http://{a.bind}:{a.http}/  <->  {'simulation' if a.sim else a.port}", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

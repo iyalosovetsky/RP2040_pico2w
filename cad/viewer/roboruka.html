@@ -69,6 +69,12 @@ ul.parts i { width: 12px; height: 12px; border-radius: 3px; display: inline-bloc
 ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
 .ax[hidden] { display: none; }
 .sec[hidden] { display: none; }
+.pad { display: grid; grid-template-columns: auto repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; }
+.pad .padt { grid-row: 1 / 3; font-size: 13px; color: var(--muted); padding-right: 4px; }
+.pad .padstep { grid-column: 2 / 5; display: flex; gap: 6px; align-items: center; justify-content: flex-end; order: 3; }
+.pad .padstep button { padding: 2px 9px; font-size: 12.5px; } .pad .padstep i { font-style: normal; font-size: 12.5px; color: var(--muted); }
+.pad button.no { border-color: var(--bad); color: var(--bad); }
+#lvmsg:empty { display: none; }
 .lamps { display: inline-flex; gap: 6px; align-items: center; }
 .lamp { font-family: var(--font-mono); font-size: 12px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
 .lamp.on { background: var(--bad); border-color: var(--bad); color: #fff; }
@@ -144,6 +150,12 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
       <div class="row" role="group" aria-label="Швидкість руху">
         <button data-lvf="5">5°/с</button><button data-lvf="10" class="on">10°/с</button><button data-lvf="20">20°/с</button>
       </div>
+      <div class="row" role="group" aria-label="Захват і хомінг">
+        <button id="lvopen" title="M102">Захват: відкрити</button><button id="lvclose" title="M103">закрити</button>
+        <button id="lvhome" title="Хомінг прошивки: $H. Працює, коли ввімкнено $22">$H</button>
+      </div>
+      <div class="kv"><span>Навантаження SG</span><span id="lvsg">—</span></div>
+      <code class="g" id="lvmsg"></code>
       <p class="small" id="lvhint">Плата на зв'язку. Виставте повзунками позу справжньої руки і натисніть «Прив'язати позу».</p>
     </section>
     <section class="sec" aria-labelledby="h-mot">
@@ -155,13 +167,19 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
       <div class="ax"><b>J1</b><label for="j1">Основа, поворот</label><output id="o1"></output>
         <input type="range" id="j1" min="-170" max="170" step="1" value="20"></div>
       <div class="ax"><b>J2</b><label for="j2">Плече, кут до горизонту</label><output id="o2"></output>
-        <input type="range" id="j2" min="35" max="150" step="1" value="78"></div>
+        <input type="range" id="j2" min="38" max="150" step="1" value="78"></div>
       <div class="ax"><b>J3</b><label for="j3">Передпліччя, кут до горизонту</label><output id="o3"></output>
         <input type="range" id="j3" min="-70" max="35" step="1" value="-30"></div>
       <div class="ax"><b>J4</b><label for="j4" id="j4l">Обертання інструмента</label><output id="o4"></output>
         <input type="range" id="j4" min="-180" max="180" step="1" value="0"></div>
       <div class="ax" id="rowg"><b>S</b><label for="jg" id="jgl">Захват ST3215, розкриття</label><output id="og"></output>
         <input type="range" id="jg" min="0" max="100" step="1" value="70"></div>
+      <div class="pad" role="group" aria-label="Кисть: рух інструмента по осях">
+        <span class="padt">Кисть</span>
+        <button data-cart="1,0,0" title="Вперед по X">X+</button><button data-cart="0,1,0" title="Ліворуч по Y">Y+</button><button data-cart="0,0,1" title="Угору">Z+</button>
+        <span class="padstep" role="group" aria-label="Крок, мм"><button data-cstep="5">5</button><button data-cstep="10" class="on">10</button><button data-cstep="25">25</button><i>мм</i></span>
+        <button data-cart="-1,0,0" title="Назад по X">X−</button><button data-cart="0,-1,0" title="Праворуч по Y">Y−</button><button data-cart="0,0,-1" title="Униз">Z−</button>
+      </div>
       <div class="row" role="group" aria-label="Інструмент на фланці J4">
         <button data-tool="grip" class="on">Захват</button>
         <button data-tool="m775">Мотор 775</button>
@@ -513,7 +531,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
   const ids = ['j1', 'j2', 'j3', 'j4', 'jg'];
   const el = id => document.getElementById(id);
   const st = { j1: 20, j2: 78, j3: -30, j4: 0, jg: 70 };
-  const live = { off: null, ctl: false, mpos: null, drag: null, f: 10, sentAt: 0, timer: 0, seen: false };
+  const live = { off: null, ctl: false, mpos: null, drag: null, moving: 0, f: 10, seen: false };
   ids.forEach(id => st[id] = +el(id).value);
   const rad = d => d * Math.PI / 180;
 
@@ -523,22 +541,54 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
     st.j3 = Math.min(hi, Math.max(lo, st.j3));
   }
 
-  function pose() {
-    const a2 = rad(st.j2), a3 = rad(st.j3);
+  // the moving groups, by name: the model's own, and the same of its see-through copy (the target pose)
+  const RIG = { turret, upper, crank, fore, eplate, fork, rodD, rodL, rodU, flZ, flY };
+  function setRig(G, s) {
+    const a2 = rad(s.j2), a3 = rad(s.j3);
     const f = [Math.cos(a3), Math.sin(a3)];
     const E = [L2 * Math.cos(a2), L2 * Math.sin(a2)];
     const W = [E[0] + L3 * f[0], E[1] + L3 * f[1]];
-    turret.rotation.z = rad(st.j1);
-    upper.rotation.y = -a2;
-    crank.rotation.y = -(a3 + Math.PI);
-    fore.position.set(E[0], 0, E[1]); fore.rotation.y = -a3;
-    eplate.position.set(E[0], 0, E[1]);
-    fork.position.set(W[0], 0, W[1]);
-    rodD.position.set(-R * f[0], 0, -R * f[1]); rodD.rotation.y = -a2;
-    rodL.position.set(-LV, 0, 0); rodL.rotation.y = -a2;
-    rodU.position.set(E[0], 0, E[1] + LW); rodU.rotation.y = -a3;
-    flZ.rotation.z = j4axis === 'z' ? rad(st.j4) : 0;
-    flY.rotation.y = j4axis === 'y' ? -rad(st.j4) : 0;
+    G.turret.rotation.z = rad(s.j1);
+    G.upper.rotation.y = -a2;
+    G.crank.rotation.y = -(a3 + Math.PI);
+    G.fore.position.set(E[0], 0, E[1]); G.fore.rotation.y = -a3;
+    G.eplate.position.set(E[0], 0, E[1]);
+    G.fork.position.set(W[0], 0, W[1]);
+    G.rodD.position.set(-R * f[0], 0, -R * f[1]); G.rodD.rotation.y = -a2;
+    G.rodL.position.set(-LV, 0, 0); G.rodL.rotation.y = -a2;
+    G.rodU.position.set(E[0], 0, E[1] + LW); G.rodU.rotation.y = -a3;
+    G.flZ.rotation.z = j4axis === 'z' ? rad(s.j4) : 0;
+    G.flY.rotation.y = j4axis === 'y' ? -rad(s.j4) : 0;
+    return { a2, a3, E, W };
+  }
+  // tool point: offsets from the wrist axis (the fork stays level, so they don't depend on J2/J3), forward / up / sideways
+  function toolOff(s) {
+    const T = TOOLS[tool];
+    if (j4axis === 'z') return { dr: g.zx, dh: -FLANGE_UNDER - T.below, sv: 0 };
+    const p = rad(s.j4);
+    return { dr: g.yx + T.y.reach * Math.sin(p), dh: g.yz - T.y.reach * Math.cos(p), sv: yClamp(T.y.ro) };
+  }
+  function toolXYZ(s) {
+    const a2 = rad(s.j2), a3 = rad(s.j3), o = toolOff(s), yaw = rad(s.j1);
+    const r = L2 * Math.cos(a2) + L3 * Math.cos(a3) + o.dr, h = D1 + L2 * Math.sin(a2) + L3 * Math.sin(a3) + o.dh;
+    return [r * Math.cos(yaw) - o.sv * Math.sin(yaw), r * Math.sin(yaw) + o.sv * Math.cos(yaw), h];
+  }
+  // joints that put the tool point at (x, y, h), elbow up, J4 as in s; null if the arm can't be there
+  function jointsFor(x, y, h, s) {
+    const o = toolOff(s), rr = x * x + y * y - o.sv * o.sv;
+    if (rr <= 0) return null;
+    const r = Math.sqrt(rr), yaw = Math.atan2(y, x) - Math.atan2(o.sv, r);
+    const w0 = r - o.dr, w1 = h - D1 - o.dh, d = Math.hypot(w0, w1);
+    if (d > L2 + L3 - 1e-6 || d < Math.abs(L2 - L3) + 1e-6) return null;
+    const a2 = Math.atan2(w1, w0) + Math.acos((L2 * L2 + d * d - L3 * L3) / (2 * L2 * d));
+    const a3 = Math.atan2(w1 - L2 * Math.sin(a2), w0 - L2 * Math.cos(a2));
+    const j = { j1: yaw * 180 / Math.PI, j2: a2 * 180 / Math.PI, j3: a3 * 180 / Math.PI };
+    const ok = ['j1', 'j2', 'j3'].every(k => j[k] >= +el(k).min - 1e-6 && j[k] <= +el(k).max + 1e-6);
+    const link = 180 + j.j3 - j.j2;
+    return ok && link >= 30 && link <= 140 && h >= 5 ? j : null;
+  }
+  function pose() {
+    const { a2, a3, E, W } = setRig(RIG, st);
     swPose();
     const open = 4 + st.jg / 100 * 17;
     fL.position.set(0, open + 3, -FLANGE_UNDER - 69); fR.position.set(0, -open - 3, -FLANGE_UNDER - 69);
@@ -601,7 +651,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
     if (live.off && id !== 'jg') { liveInput(id); return; }
     stopDemo(); st[id] = +el(id).value; clampJ3(); syncInputs(); pose();
   }));
-  ids.forEach(id => el(id).addEventListener('change', () => { if (live.drag && live.drag.id === id) live.drag.done = true; }));
+  ids.forEach(id => el(id).addEventListener('change', () => { if (live.off && id !== 'jg') liveGo(); }));
   document.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => {
     tool = b.dataset.tool;
     document.querySelectorAll('[data-tool]').forEach(x => x.classList.toggle('on', x === b));
@@ -885,23 +935,63 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
   // began, so a wrong tie can make the picture wrong but never the move bigger than the drag).
   const API = new URLSearchParams(location.search).get('bridge') ?? (location.protocol.startsWith('http') ? '' : null);
   const LJ = ['j1', 'j2', 'j3', 'j4'], LAX = { j1: 'X', j2: 'Y', j3: 'Z', j4: 'A' };
-  function liveInput(id) {
-    const i = LJ.indexOf(id), v = +el(id).value;
-    if (!live.ctl || !live.mpos) { syncInputs(); return; }          // looking only: the slider snaps back
-    if (!live.drag || live.drag.id !== id || live.drag.done) live.drag = { id, v0: Math.round(st[id]), m0: live.mpos[i] };
-    let want = live.drag.v0 + (v - live.drag.v0);
-    if (id === 'j3') want = Math.min(st.j2 - 40, Math.max(st.j2 - 150, want));      // 30..140 deg between the links
-    if (id === 'j2') want = Math.min(st.j3 + 150, Math.max(st.j3 + 40, want));
-    live.drag.target = live.drag.m0 + (want - live.drag.v0);
-    liveSend();
+  const tg = { j1: 0, j2: 0, j3: 0, j4: 0 };     // the target pose while a move is being set up or made
+  const TRIP_HI = { j1: 171, j2: 153.9, j3: 36.5 };   // cad/endstop_dims.py *_LIM[1]: where $H leaves machine zero
+  const lvShown = {};                               // what each slider last showed of the arm
+  // the target pose, see-through: a copy of everything that turns with the turret
+  let ghost = null;
+  function makeGhost() {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xef7b4e, transparent: true, opacity: 0.3, depthWrite: false });
+    const map = new Map();
+    // (not Object3D.clone: it copies userData through JSON, and the parts' userData point back at their meshes)
+    const bare = o => {
+      const c = o.isMesh ? new THREE.Mesh(o.geometry, mat) : new THREE.Group();
+      c.position.copy(o.position); c.quaternion.copy(o.quaternion); c.scale.copy(o.scale);
+      if (c.isMesh) { c.raycast = () => {}; c.renderOrder = 5; }
+      map.set(o, c);
+      o.children.forEach(k => c.add(bare(k)));
+      return c;
+    };
+    const copy = bare(turret);
+    root.add(copy);
+    ghost = { copy, map, G: Object.fromEntries(Object.entries(RIG).map(([k, o]) => [k, map.get(o)])) };
   }
-  function liveSend() {
-    const d = live.drag;
-    if (!d || d.target === d.sent) return;
-    const now = performance.now();
-    if (now - live.sentAt < 120) { clearTimeout(live.timer); live.timer = setTimeout(liveSend, 125); return; }
-    live.sentAt = now; d.sent = d.target;
-    post('/api/jog', `$J=G53 ${LAX[d.id]}${d.target.toFixed(2)} F${live.f * 60}`);
+  function ghostShow(on) {
+    if (!on) { if (ghost) ghost.copy.visible = false; return; }
+    if (!ghost) makeGhost();
+    ghost.map.forEach((c, o) => { c.visible = o.visible; });
+    // what sits on the turret itself would only tint the real one unless J1 is part of the move
+    const turned = Math.abs(tg.j1 - st.j1) > 0.5, arm = ghost.map.get(sh);
+    ghost.copy.children.forEach(c => { if (c !== arm) c.visible = c.visible && turned; });
+    setRig(ghost.G, tg);
+    [fL, fR].forEach(o => ghost.map.get(o).position.copy(o.position));
+    ghost.copy.visible = true;
+  }
+  function liveBegin() {                          // a new target starts from where the arm is
+    if (!live.drag) { live.drag = {}; LJ.forEach(k => { tg[k] = st[k]; }); }
+  }
+  function liveClear() {
+    live.drag = null; live.moving = 0; ghostShow(false);
+    LJ.forEach(id => { el(id).value = lvShown[id] = Math.round(st[id]); });
+  }
+  // a slider moved: in live mode it sets the target (the see-through arm); the move goes out when it is let go
+  function liveInput(id) {
+    const v = +el(id).value;
+    if (!live.ctl || !live.mpos) { el(id).value = lvShown[id] ?? Math.round(st[id]); return; }   // looking only: snaps back
+    liveBegin();
+    if (!live.drag[id]) live.drag[id] = { v0: lvShown[id] ?? Math.round(st[id]), s0: st[id] };
+    tg[id] = live.drag[id].s0 + (v - live.drag[id].v0);      // as far from where the arm was as the slider was dragged
+    if (id === 'j3') tg.j3 = Math.min(tg.j2 - 40, Math.max(tg.j2 - 150, tg.j3));    // 30..140 deg between the links
+    if (id === 'j2') tg.j2 = Math.min(tg.j3 + 150, Math.max(tg.j3 + 40, tg.j2));
+    ghostShow(true);
+  }
+  function liveGo() {
+    if (!live.ctl || !live.mpos || !live.drag) return;
+    const words = LJ.map((id, i) => i < live.mpos.length && Math.abs(tg[id] - st[id]) > 0.05
+      ? `${LAX[id]}${(live.mpos[i] + tg[id] - st[id]).toFixed(2)}` : '').filter(Boolean);
+    if (!words.length) { liveClear(); return; }
+    live.moving = performance.now();
+    post('/api/jog', `$J=G53 ${words.join(' ')} F${live.f * 60}`);
   }
   function post(path, body) {
     return fetch(API + path, { method: 'POST', body: body || '' }).catch(() => {});
@@ -911,15 +1001,25 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
     sec.hidden = false;
     live.mpos = d.connected && d.mpos && d.mpos.length >= 3 ? d.mpos : null;
     const stt = d.connected ? (d.status || '…') : 'плата не відповідає';
-    state.textContent = d.alarm ? `${stt} · ${d.alarm}` : stt;
+    state.textContent = (d.sim ? 'симуляція · ' : '') + (d.alarm ? `${stt} · ${d.alarm}` : stt);
     state.className = 'pill ' + (!d.connected ? 'off' : /^(Alarm|Door|Hold)/.test(stt) ? 'bad' : 'run');
     ['X', 'Y', 'Z'].forEach(a => el('lv' + a).classList.toggle('on', !!d.pins && d.pins.includes(a)));
     el('lvpos').textContent = live.mpos ? live.mpos.map(v => v.toFixed(1)).join('  ') : '—';
+    el('lvsg').textContent = d.sg ? d.sg.slice(0, 4).map(v => v ?? '–').join('  ') : '—';
+    const con = d.console || [];
+    el('lvmsg').textContent = con.length ? con[con.length - 1] : '';
+    // after the firmware's own homing machine zero is the + trip point of J1..J3: the pose ties itself
+    if (live.mpos && live.was === 'Home' && /^Idle/.test(stt) && !d.alarm) {
+      stopDemo(); liveClear();
+      live.off = { ...TRIP_HI, j4: live.off ? live.off.j4 : st.j4 - (live.mpos[3] ?? 0) }; liveUI();
+    }
+    live.was = stt.split(':')[0];
     if (!live.mpos || !live.off) return;
     LJ.forEach((id, i) => { if (i < live.mpos.length) st[id] = live.mpos[i] + live.off[id]; });
-    const d0 = live.drag;
-    if (d0 && d0.done && /^Idle/.test(stt)) live.drag = null;                       // the move the drag asked for is over
-    LJ.forEach(id => { if (!live.drag || live.drag.id !== id) el(id).value = Math.round(st[id]); });
+    // the move is over once the board is idle again (give the jog a moment to start first)
+    if (live.drag && live.moving && /^Idle/.test(stt) && performance.now() - live.moving > 500) liveClear();
+    LJ.forEach(id => { if (!live.drag || (!live.drag[id] && !live.moving)) el(id).value = lvShown[id] = Math.round(st[id]); });
+    if (live.drag) ghostShow(true);
     pose();
   }
   function liveUI() {
@@ -929,20 +1029,42 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
     el('lvsync').textContent = live.off ? 'Відв\'язати' : 'Прив\'язати позу';
     ['demo', 'homing', 'home'].forEach(k => { el(k).disabled = !!live.off; });
     el('lvhint').textContent = !live.off ? 'Плата на зв\'язку. Виставте повзунками позу справжньої руки і натисніть «Прив\'язати позу».'
-      : live.ctl ? 'Керування ввімкнено: повзунки J1–J4 рухають справжню руку. «Стоп» скасовує рух.'
-      : 'Модель іде за рукою. «Керувати» дає повзункам рухати руку.';
+      : live.ctl ? 'Керування ввімкнено: повзунок або кнопки «Кисть» ставлять ціль (напівпрозора рука), рух починається, коли відпустити. «Стоп» скасовує.'
+      : 'Модель іде за рукою. «Керувати» дає повзункам і кнопкам «Кисть» рухати руку.';
   }
   el('lvsync').addEventListener('click', () => {
-    if (live.off) { live.off = null; live.ctl = false; live.drag = null; }
+    if (live.off) { live.off = null; live.ctl = false; liveClear(); }
     else if (live.mpos) { stopDemo(); live.off = {}; LJ.forEach((id, i) => { live.off[id] = st[id] - (live.mpos[i] ?? 0); }); }
     liveUI();
   });
-  el('lvctl').addEventListener('click', () => { live.ctl = !live.ctl && !!live.off; if (!live.ctl) { live.drag = null; post('/api/jogcancel'); } liveUI(); });
-  el('lvstop').addEventListener('click', () => { live.drag = null; post('/api/jogcancel'); });
+  el('lvctl').addEventListener('click', () => { live.ctl = !live.ctl && !!live.off; if (!live.ctl) { post('/api/jogcancel'); liveClear(); } liveUI(); });
+  el('lvstop').addEventListener('click', () => { post('/api/jogcancel'); liveClear(); });
   el('lvunlock').addEventListener('click', () => post('/api/gcode', '$X'));
+  el('lvopen').addEventListener('click', () => post('/api/gcode', 'M102'));
+  el('lvclose').addEventListener('click', () => post('/api/gcode', 'M103'));
+  el('lvhome').addEventListener('click', () => post('/api/gcode', '$H'));
   document.querySelectorAll('[data-lvf]').forEach(b => b.addEventListener('click', () => {
     live.f = +b.dataset.lvf;
     document.querySelectorAll('[data-lvf]').forEach(x => x.classList.toggle('on', x === b));
+  }));
+  // "Кисть": the tool point one step along X / Y / Z. Without a tied board it moves the model, with one it sets
+  // the target and goes (control has to be on)
+  let cstep = 10;
+  document.querySelectorAll('[data-cstep]').forEach(b => b.addEventListener('click', () => {
+    cstep = +b.dataset.cstep;
+    document.querySelectorAll('[data-cstep]').forEach(x => x.classList.toggle('on', x === b));
+  }));
+  document.querySelectorAll('[data-cart]').forEach(b => b.addEventListener('click', () => {
+    const d = b.dataset.cart.split(',').map(Number), lv = !!live.off;
+    if (lv && (!live.ctl || !live.mpos)) { b.classList.add('no'); setTimeout(() => b.classList.remove('no'), 400); return; }
+    if (lv) liveBegin();
+    const from = lv ? tg : st, p = toolXYZ(from);
+    const j = jointsFor(p[0] + d[0] * cstep, p[1] + d[1] * cstep, p[2] + d[2] * cstep, from);
+    if (!j) { b.classList.add('no'); setTimeout(() => b.classList.remove('no'), 400); return; }    // can't reach
+    if (lv) {
+      ['j1', 'j2', 'j3'].forEach(k => { tg[k] = j[k]; live.drag[k] = live.drag[k] || { v0: lvShown[k] ?? Math.round(st[k]), s0: st[k] }; el(k).value = Math.round(j[k]); });
+      ghostShow(true); liveGo();
+    } else { stopDemo(); Object.assign(st, j); syncInputs(); pose(); }
   }));
   async function livePoll() {
     let wait = 100;

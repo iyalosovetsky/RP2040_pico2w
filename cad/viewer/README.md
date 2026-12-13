@@ -58,13 +58,25 @@ serial port, so close picocom first; the server listens on this PC only (`--bind
 - **Прив'язати позу**: set the sliders to the pose the real arm is in and press it; from then
   on the model follows the arm (pose = board position + the offset taken at that moment).
   After real homing the offsets are the trip points; until homing works this is done by eye.
-- **Керувати**: the J1..J4 sliders jog the real joints (`$J=G53 ...` at the chosen speed, the
-  running jog cancelled first). A move is always the distance the slider was dragged from
-  where the drag began, so a wrong tie makes the picture wrong, not the move bigger. J2 and J3
-  targets are clamped to 30..140 deg between the links *as the page believes the pose to be*.
-  **Стоп** cancels the jog.
+- **Керувати**: a J1..J4 slider now sets a *target*: a see-through copy of the arm shows where
+  it will go, and the move goes out when the slider is let go (`$J=G53 ...` at the chosen speed,
+  all changed joints in one jog, the running jog cancelled first). A joint moves by the distance
+  its slider was dragged from where the arm was, so a wrong tie makes the picture wrong, not
+  the move bigger. J2 and J3 targets are clamped to 30..140 deg between the links *as the page
+  believes the pose to be*. **Стоп** cancels the jog and drops the target.
+- **Кисть** (in the motors section): the tool point one step (5 / 10 / 25 mm) along X, Y or Z,
+  by the page's own inverse kinematics (elbow up, J4 kept). Without a tied board it moves the
+  model; with control on it sets the target and goes. A step the arm can't make flashes red.
+  The move itself is a joint-space jog, so the tool does not travel in a straight line.
+- **Захват** (`M102` / `M103`), **$H** and **$X** go to the board as they are; the last line of
+  the board's console shows under them, and the StallGuard readings when the board reports them.
+  After `$H` the pose ties itself: machine zero is then the + trip point of J1..J3.
 - Nothing here knows the arm's limits until the firmware has homed: watch the arm.
 
-Tested with the board on the unconnected A axis only (2026-12-13).
+`python3 tools/arm_bridge.py --sim` serves the same page with no board: joints that move in
+memory at the jog's feed rate, `$H` that runs them to the trip points, limit inputs there.
+
+Tested in a headless browser against `--sim`, and on the board with the unconnected A axis and by hand on
+J1..J3 (2026-12-13).
 
 The same page is also a private claude.ai artifact: https://claude.ai/artifact/T8ELjPK7bbDcdPbRnszxEH
