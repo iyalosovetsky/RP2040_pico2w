@@ -231,8 +231,12 @@ for sgn in (1, -1):
     cuts += c
 # J1: arm out over the rear edge of the turret plate; its thick end carries the flag
 FR0, FR1 = ES.J1_FLAG_R
-ARM_W, BOSS_T = 10.0, 5.0
-solids += [box(-FR1, X0 - 2.8 + 0.01, -ARM_W / 2, ARM_W / 2, z0, z1), box(-FR1, -FR0, -ARM_W / 2, ARM_W / 2, z0, z0 + BOSS_T)]
+# It was 10 x 2.5 with a 5 mm boss at the end, and too thin for a flag that hangs 25 mm under it: the roller's
+# push twisted it (the user, on the printed part, 2026-12-14). Now a 16 x 6 beam all the way, run into the J2
+# seat block's fence, so the load goes through the block to the hub screw in it.
+ARM_W, BOSS_T = 16.0, 6.0
+ARM_X1 = X0 + ES.J2_SW_DX - 2.2 + 0.01          # the rear face of the J2 seat's fence
+solids += [box(-FR1, X0 - 2.8 + 0.01, -ARM_W / 2, ARM_W / 2, z0, z1), box(-FR1, ARM_X1, -ARM_W / 2, ARM_W / 2, z0, z0 + BOSS_T)]
 FX = -(FR0 + FR1) / 2
 cuts += [cyl(1.7, FX, 0, z0 - 1, z0 + BOSS_T + 1), box(FX - 2.85, FX + 2.85, -3.3, 3.3, z0 - 1, z0 + 2.8)]
 # cable rail along the J2-side cheek (cable_dims.py): the bundle from the upper arm lands on the front tie block,
@@ -254,12 +258,13 @@ solids += [box(rx0, -20 + 0.01, ry0, ry1, z0, z1), box(20 - 0.01, rx1, ry0, ry1,
            box(LEAD_GAP[1], CB.FENCE_X, ry0, ry0 + CB.FENCE_T, z0, z1 + CB.FENCE_H)]
 for xc, yc, way in LEAD_TIES:
     hl, hw, sw = CB.TIE_L / 2, 3.0, CB.TIE_SLOT[0] / 2           # half length along the leads, half width, half slot
+    zb = z0 + BOSS_T if xc < ARM_X1 and abs(yc) < ARM_W / 2 else z1   # on the J1 beam: from its top, not the floor's
     if way == "x":
-        solids.append(box(xc - hl, xc + hl, yc - hw, yc + hw, z0, z1 + LEAD_TIE_H))
-        cuts.append(box(xc - sw, xc + sw, yc - hw - 1, yc + hw + 1, z1, z1 + CB.TIE_SLOT[1]))
+        solids.append(box(xc - hl, xc + hl, yc - hw, yc + hw, z0, zb + LEAD_TIE_H))
+        cuts.append(box(xc - sw, xc + sw, yc - hw - 1, yc + hw + 1, zb, zb + CB.TIE_SLOT[1]))
     else:
-        solids.append(box(xc - hw, xc + hw, yc - hl, yc + hl, z0, z1 + LEAD_TIE_H))
-        cuts.append(box(xc - hw - 1, xc + hw + 1, yc - sw, yc + sw, z1, z1 + CB.TIE_SLOT[1]))
+        solids.append(box(xc - hw, xc + hw, yc - hl, yc + hl, z0, zb + LEAD_TIE_H))
+        cuts.append(box(xc - hw - 1, xc + hw + 1, yc - sw, yc + sw, zb, zb + CB.TIE_SLOT[1]))
 for xb in (rx0, rx1 - CB.TIE_L):
     solids.append(box(xb, xb + CB.TIE_L, ry0, ry1, z0, z1 + CB.TIE_H))
     cuts.append(box(xb + (CB.TIE_L - CB.TIE_SLOT[0]) / 2, xb + (CB.TIE_L + CB.TIE_SLOT[0]) / 2, ry0 - 1, ry1 + 1,
@@ -276,9 +281,11 @@ fw = ES.J1_FLAG_W / 2
 flag = box(-FR1, -FR0, -fw, fw, FZ0, FZ1)
 flag = flag.cut(box(-FR1 - 1, -FR0 + 1, -ARM_W / 2 - 0.15, ARM_W / 2 + 0.15, TOP - 0.5, TOP + BOSS_T + 0.2))
 flag = flag.cut(cyl(1.7, FX, 0, TOP + BOSS_T, FZ1 + 1))
-c = ES.J1_BEVEL
-for sg in (1, -1):   # the two long bottom edges: the roller runs up them from either side
-    w = Part.makePolygon([V(0, sg * fw, FZ0), V(0, sg * (fw - c), FZ0), V(0, sg * fw, FZ0 + c), V(0, sg * fw, FZ0)])
+c, ra, rf, half = ES.J1_BEVEL, math.radians(ES.J1_RAMP_DEG), ES.J1_FILLET, ES.J1_FLAG_FLAT / 2
+for sg in (1, -1):   # under each end: what is below the fillet and the ramp comes off, the roller runs up them from either side
+    arc = [V(0, sg * (half + rf * math.sin(t)), FZ0 + rf * (1 - math.cos(t))) for t in (ra * k / 8 for k in range(9))]
+    w = Part.makePolygon([V(0, sg * half, FZ0 - 1)] + arc + [V(0, sg * fw, FZ0 + c), V(0, sg * (fw + 1), FZ0 + c),
+                          V(0, sg * (fw + 1), FZ0 - 1), V(0, sg * half, FZ0 - 1)])
     flag = flag.cut(Part.Face(w).extrude(V(FR1 - FR0 + 2, 0, 0)).translated(V(-FR1 - 1, 0, 0)))
 flag = flag.removeSplitter()
 # The flag hangs 25 mm under an arm 2.5 mm thick that reaches ~45 mm past the bracket's nearest screw: the roller

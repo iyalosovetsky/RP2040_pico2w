@@ -86,7 +86,8 @@ PARAMS = [
     ("low_t",      "4.5 mm",  "lower levelling rod thickness: up to the turret lug's face at 21"),
     ("low_pad",    "2 mm",    "lower rod: pad round the elbow plate's pin, sits in a pocket in the plate"),
     ("low_relief", "3 mm",    "lower rod: its edge towards the shoulder is cut back this much where it passes over the J2 hub "
-                              "saddle (the rod runs 30 sin(J2) off the link: 0.56 mm over the saddle at J2 33.5 without it)"),
+                              "saddle (the rod runs 30 sin(J2) off the link: 0.56 mm over the saddle at J2 33.5 without it); "
+                              "the other edge is built out by the same, so the rod steps aside and stays 10 wide"),
     ("csk_eye_r",  "6.5 mm",  "rod end radius where a head is countersunk (recess is 8.4 across)"),
     ("up_y0",      "29.5 mm", "upper levelling rod inner face |y| (+y side): 1 mm outside the elbow plate's hub"),
     ("rod_t",      "4 mm",    "rod thickness"),
@@ -306,7 +307,8 @@ def rod(name, length, y0, t=None, sunk=(), pad=(), relief=None):
     """Flat bar along +X from pin to pin, between y0 and y0 + t (rod_t). sunk: (x, "lo" / "hi") for
     each end that takes a countersunk head, in the y0 face ("lo") or the other one ("hi"); those
     ends are csk_eye_r round. pad: x of each end that is low_pad thicker on the "hi" face.
-    relief: (x0, x1, depth) - the -Z edge cut back by depth from x0 to x1, with 45 deg ramps outside that."""
+    relief: (x0, x1, depth) - the -Z edge cut back by depth from x0 to x1, with 45 deg ramps outside that,
+    and the +Z edge built out by as much over the same stretch: the bar steps aside there and keeps its width."""
     t = t or f"{P}rod_t"
     y1 = f"{y0} + {t}"
     wide = [x for x, _ in sunk]
@@ -316,6 +318,18 @@ def rod(name, length, y0, t=None, sunk=(), pad=(), relief=None):
              cyl_y(name + "_E1", eye(length), y0, y1, x=length)]
     parts += [cyl_y(f"{name}_P{k}", f"{P}rod_w / 2", f"{y1} - 0.01 mm", f"{y1} + {P}low_pad", x=x)
               for k, x in enumerate(pad)]
+    if relief:
+        x0, x1, dp = relief
+        e = ss.rod_w.Value / 2
+        w = Part.makePolygon([App.Vector(x0 - dp, 0, e - 0.01), App.Vector(x0, 0, e + dp), App.Vector(x1, 0, e + dp),
+                              App.Vector(x1 + dp, 0, e - 0.01), App.Vector(x0 - dp, 0, e - 0.01)])
+        b = doc.addObject("Part::Feature", name + "_Step")
+        ya = doc.addObject("Part::Box", name + "_StepY")           # only to read y0 and the thickness as numbers
+        expr(ya, "Length", "1 mm"); expr(ya, "Width", t); expr(ya, "Height", "1 mm"); place(ya, "0 mm", y0, "0 mm")
+        doc.recompute()
+        b.Shape = Part.Face(w).extrude(App.Vector(0, ya.Width.Value, 0)).translated(App.Vector(0, ya.Placement.Base.y, 0))
+        doc.removeObject(ya.Name)
+        parts.append(b)
     body = fuse(name + "_S", parts)
     holes = [cyl_y(name + "_H0", f"{P}pin_d / 2", f"{y0} - 1 mm", f"{y1} + 4 mm"),
              cyl_y(name + "_H1", f"{P}pin_d / 2", f"{y0} - 1 mm", f"{y1} + 4 mm", x=length)]

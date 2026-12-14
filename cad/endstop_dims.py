@@ -92,6 +92,11 @@ J1_SEAT_X = 59.3          # the riser's face the switch lies against; the roller
 J1_FLAG_Z0 = 97.5         # the flag's underside: holds the roller PRESS_TOP above the lever face
 J1_EDGE = J1_FLAG_Z0 - PRESS_TOP   # lever face above the table (free roller top at 102.9 at most)
 J1_BEVEL = 6.0
+# The flag's ramps: 45 deg with a sharp edge onto the flat dragged on the roller when the turret came at the switch
+# from the roller's end of the lever (the user rounded the edge with a file, 2026-12-14). Now 30 deg, and a
+# J1_FILLET radius where a ramp runs out onto the flat.
+J1_RAMP_DEG = 30.0
+J1_FILLET = 3.0
 J1_FLAG_R = (57.0, 68.0)  # flag, radially: the roller is at 60.9..64.1
 J1_COLLAR_T, J1_COLLAR_H = 4.0, 40.0   # collar round the base housing, z 44..84: it carries the SKR Pico too
 J1_COLLAR_SCR_Z = (77.0, 50.0)          # the two M3 per side that pull its halves together
@@ -105,8 +110,12 @@ J1_ROLLER_R = J1_SEAT_X + SW_T / 2
 # flag width along its path: flat wide enough to click the switch at J1_LIM, plus the two bevels
 J1_ROLLER_OFF = 0.145     # the roller is this much nearer the hinge at its click point than on the flat: the switch is
                           # moved over by it, so both ends trip at the same angle (limits.py's "trip points" line)
-J1_FLAG_FLAT = 2 * (J1_ROLLER_R * math.sin(math.radians(180 - J1_LIM[1])) - TRIP_IN) - 0.36
-J1_FLAG_W = J1_FLAG_FLAT + 2 * J1_BEVEL
+# the roller clicks OVER short of the flat, that is on the fillet: its axis is then this far outside the flat's end
+J1_TRIP_IN = math.sqrt((J1_FILLET + ROLLER_D / 2) ** 2 - (J1_FILLET + ROLLER_D / 2 - OVER) ** 2)
+J1_FLAG_FLAT = 2 * (J1_ROLLER_R * math.sin(math.radians(180 - J1_LIM[1])) - J1_TRIP_IN) - 0.36   # flat between the fillets
+_a = math.radians(J1_RAMP_DEG)
+J1_RAMP_L = J1_FILLET * math.sin(_a) + (J1_BEVEL - J1_FILLET * (1 - math.cos(_a))) / math.tan(_a)   # fillet + ramp, along the path
+J1_FLAG_W = J1_FLAG_FLAT + 2 * J1_RAMP_L
 
 # ---- homing (firmware defaults in CMakeLists.txt and arm_guard.c are copied from these) ----
 # J2 and J3 home together towards their HIGH trip points (arm up and back, away from the table),
