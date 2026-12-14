@@ -438,9 +438,10 @@ for tag, shape, lo, hi, off in (("J2", arm, ES.J2_LIM[0] - 6, ES.J2_LIM[1] + 6, 
         mv = posed(shape, ang + off)
         if i % 4 == 0 or min(abs(ang - lo), abs(ang - hi)) < 16:   # every 2 deg is plenty away from the cams' work
             for sn, st in static.items():
-                if sn in ("TurretBody", "BaseHousing", "LimitCollarFront", "LimitCollarRear", "EndstopJ1",
-                          "LeverJ1", "LeverLowJ1", "LeverJ2", "LeverJ3"):
-                    continue   # the turret: upper_arm.py checks it; the rest belongs to J1, below
+                if sn in ("BaseHousing", "LimitCollarFront", "LimitCollarRear", "EndstopJ1",
+                          "LeverJ1", "LeverLowJ1", "LeverJ2", "LeverJ3", "LimitFlag", "Bearing"):
+                    continue   # these belong to J1, below. (The turret is in: upper_arm.py checks it inside the
+                               # working range only, and the crank's tip met the plate 2.2 deg past the old high trip.)
                 v = mv.common(st).Volume
                 if v > 0.01 and v > worst.get((tag, sn), (0, 0))[0]:
                     worst[(tag, sn)] = (v, ang)
@@ -477,7 +478,7 @@ for i in range(int(360 / STEP) + 1):
                 worst[("J1 flag", sn)] = (v, ang)
     if abs(ang) > 150 and fm.common(switches["J1"]["lever_op"]).Volume > 0.001:
         j1_pressed.append(ang)
-print("interference sweep (arm and crank against the switches, the bracket, the hub screws; the turret a full turn over the J1 collar):")
+print("interference sweep (arm and crank, 6 deg past their trip points, against the switches, the bracket, the turret, the hub screws; the turret a full turn over the J1 collar):")
 if not worst:
     print("  none")
 for (tag, sn), (v, ang) in worst.items():

@@ -118,6 +118,8 @@ PARAMS = [
     ("cr_y0",      "25.5 mm", "crank hub outer end |y|"),
     ("cr_t",       "4.5 mm",  "crank arm thickness (|y| 21..25.5)"),
     ("cr_w",       "16 mm",   "crank arm width"),
+    ("cr_tip_flat", "6.5 mm",  "crank tip: its corner towards the turret plate (forearm up) is cut back to this from the pin, "
+                               "the drive rod eye's radius - the r 8 tip met the plate 2.2 deg past the high trip"),
     ("cr_boss_r",  "12 mm",   "crank root ring around the J3 shaft, |y| 20.5..25.5"),
     ("cl_bolt_d",  "3.4 mm",  "clamp screw M3"),
     ("cl_head_d",  "6.2 mm",  "M3 head counterbore"),
@@ -435,6 +437,17 @@ cr_tools = [cyl_y("BoreJ3", f"{P}shaft_d / 2 + {P}d_clr", f"({y3a}) - 1 mm", f"(
             # the plate's place: as far as the saddle goes, the collar and the journal stay round
             box("CrankCapRoom", f"2 * {P}hub_hw + 0.6 mm", f"({y3b}) - ({y3a}) + 0.5 mm", "30 mm",
                 f"-{P}hub_hw - 0.3 mm", f"({y3a}) - 1 mm", f"-{P}sad_low - 30 mm")]
+# The tip's corner that comes down on the turret plate when the forearm is up: with the crank at J3 + 180 the
+# plate is TIP_FLAT_DEG off the arm's line, towards +Z of the crank's frame, when the tip gets there (J3 39..41).
+# A flat there, as far from the pin as the drive rod's eye reaches, leaves 2.3 of wall round the nut's corners.
+TIP_FLAT_DEG = 50.0
+doc.recompute()
+_tf = Part.makeBox(10, ss.cr_t.Value + 2, 40, App.Vector(ss.cr_tip_flat.Value, -ss.cr_y0.Value - 1, -20))
+_tf.rotate(App.Vector(0, 0, 0), App.Vector(0, 1, 0), -TIP_FLAT_DEG)
+_tf.translate(App.Vector(ss.R.Value, 0, 0))
+tip_flat = doc.addObject("Part::Feature", "CrankTipFlat")
+tip_flat.Shape = _tf
+cr_tools.append(tip_flat)
 g = clamp_tools("ClampCrank_", yc3, y3a, -1)
 crank_cap = cap_plate("J3CrankCap", y3a)
 crank_cap.Label = "J3 crank cap plate (print or sheet metal, 2x M3 + nuts)"
@@ -540,7 +553,7 @@ arm_parts = {o.Name: o.Shape for o in (plate_j2, cap_j2, plate_j3, *spacers, tem
 crank_all = Part.makeCompound([crank.Shape, crank_cap.Shape])
 worst = {}
 for j2 in (35, 60, 90, 120, 150):
-    for j3 in (-70, -48, -26, -4, 18, 35):
+    for j3 in (-70, -48, -26, -4, 18, ES.J3_LIM[1]):
         rel = j3 - j2
         if not -150 <= rel <= -40:   # angle between the links = 180 + rel: 30..140 deg
             continue
@@ -555,5 +568,5 @@ for j2 in (35, 60, 90, 120, 150):
             v = a.common(cr).Volume
             if v > 0.01:
                 worst[(an, "J3Crank")] = max(worst.get((an, "J3Crank"), 0), v)
-print("interference sweep (J2 35..150, J3 -70..35, links 30..140 deg apart):")
+print(f"interference sweep (J2 35..150, J3 -70..{ES.J3_LIM[1]:g}, links 30..140 deg apart):")
 print("  none" if not worst else "\n".join(f"  {a} x {b}: {v:.1f} mm3" for (a, b), v in worst.items()))

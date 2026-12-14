@@ -47,7 +47,7 @@ Run headless:
     <FreeCAD.AppImage> freecadcmd cad/forearm.py --pass cad/forearm.FCStd
 
 Joint limits this geometry is checked for (sweep at the end):
-J2 37.5..150.9 deg, J3 -70..35 deg, angle between the links 30..140 deg.
+J2 37.5..150.9 deg, J3 -70..29 deg, angle between the links 30..140 deg.
 """
 
 import math
@@ -686,7 +686,7 @@ worst = {}
 poses = 0
 # the working range, plus the limit switch trip points 1.5 deg outside it (endstop_dims.py)
 for j2 in (ES.J2_LIM[0], 35, 50, 70, 90, 110, 130, 150, ES.J2_LIM[1]):
-    for j3 in (ES.J3_LIM[0], -70, -50, -30, -10, 10, 35, ES.J3_LIM[1]):
+    for j3 in (ES.J3_LIM[0], -70, -50, -30, -10, 10, 29, ES.J3_LIM[1]):
         if not -150 <= j3 - j2 <= -40:   # angle between the links = 180 + (J3 - J2): 30..140 deg
             continue
         poses += 1
@@ -719,3 +719,60 @@ for j2 in (ES.J2_LIM[0] - 6, ES.J2_LIM[0], 35, 40, 50):
     mv = moving(j2, j2 - 100)
     hub = mv["UpperArmJ2"].common(Part.makeBox(200, 20, 200, App.Vector(-100, 16.2, 50)))   # beside the plate: the saddle
     print(f"  J2 {j2:5.1f}: lower rod {mv['RodLevLow'].distToShape(hub)[0]:.2f} mm off the J2 hub saddle")
+
+# ------------------------------------------------ past the trip points ---
+# A switch stops nothing by itself: a real one clicks a degree or two late, and a homing joint runs on while it
+# brakes. So each joint has to be free for ES.OVERTRAVEL past each click before anything solid is in its way.
+# (2026-12-15: the J3 crank's tip came down on the turret plate 2.2 deg past the high trip, and on the arm it got
+# there first. The sweeps above stop at the trip points, so they never saw it.)
+over_static = dict(static)
+_lim = os.path.join(here, "limits.FCStd")      # the bracket and the switches, if that stage has been built
+if os.path.exists(_lim):
+    _ld = App.openDocument(_lim)
+    over_static.update({n: _ld.getObject(n).Shape for n in ("LimitPlate", "EndstopJ2", "EndstopJ3")})
+    App.setActiveDocument(doc.Name)
+CAM_ON_LEVER = {("J3Crank", "EndstopJ3"), ("UpperArmJ2", "EndstopJ2")}     # what the cams are for
+
+
+def meets(j2, j3):
+    mv = moving(j2, j3)
+    names, out = list(mv), {}
+    for i, a in enumerate(names):
+        for sn, s in over_static.items():
+            if (a, sn) not in CAM_ON_LEVER and mv[a].BoundBox.intersect(s.BoundBox):
+                v = mv[a].common(s).Volume
+                if v > 0.01:
+                    out[(a, sn)] = v
+        for b in names[i + 1:]:
+            if (a, b) in ok_pairs or (b, a) in ok_pairs or not mv[a].BoundBox.intersect(mv[b].BoundBox):
+                continue
+            v = mv[a].common(mv[b]).Volume
+            if v > 0.01:
+                out[(a, b)] = v
+    return out
+
+
+print(f"past the trip points (each joint needs {ES.OVERTRAVEL:g} deg free beyond the click):")
+OVER_MAX = 15
+# the other joint is held where the angle between the links stays inside 30..140 all the way
+for label, joint, trip_at, sgn, other in (("J3 high", 3, ES.J3_LIM[1], 1, 120.0), ("J3 low", 3, ES.J3_LIM[0], -1, 60.0),
+                                          ("J2 high", 2, ES.J2_LIM[1], 1, 20.0), ("J2 low", 2, ES.J2_LIM[0], -1, -40.0)):
+    at = lambda v: (other, v) if joint == 3 else (v, other)   # noqa: E731
+    base = meets(*at(trip_at))
+    new_hits = lambda v: {k: x for k, x in meets(*at(v)).items() if x > base.get(k, 0) + 0.2}   # noqa: E731
+    free, hits = None, {}
+    for k in range(1, OVER_MAX + 1):
+        hits = new_hits(trip_at + sgn * k)
+        if hits:
+            lo, hi = k - 1.0, float(k)
+            for _ in range(4):
+                m = (lo + hi) / 2
+                h = new_hits(trip_at + sgn * m)
+                lo, hi, hits = (lo, m, h) if h else (m, hi, hits)
+            free = lo
+            break
+    if free is None:
+        print(f"  {label} ({trip_at:g}): nothing in the way for {OVER_MAX} deg")
+    else:
+        print(f"  {label} ({trip_at:g}): free for {free:.1f} deg, then " + ", ".join(f"{a} x {b}" for a, b in hits)
+              + ("" if free >= ES.OVERTRAVEL else f"   !! under {ES.OVERTRAVEL:g}"))

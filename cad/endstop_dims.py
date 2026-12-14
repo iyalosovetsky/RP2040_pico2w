@@ -73,14 +73,19 @@ J2_FACE, J2_CAM_T, J2_BEVEL = 9.0, 6.5, 5.5      # J2 cams: y 9..15.5 (the plate
                                                   # runs at 16.5), bevels from the inner face up
 J3_FACE, J3_CAM_T, J3_BEVEL = -20.5, 5.0, 4.6    # J3 cams: y -25.5..-20.5, the crank arm's plane (the drive rod runs
                                                   # at -20.5..-16.5), bevels from the inner face
-# trip points: 1.5 deg outside the working range the kinematics allow (J2 35..150, J3 -70..35)
+# trip points: 1.5 deg outside the working range at the low end, the pull-off (3) at the high one
 J2_CAM_LIM = (33.5, 151.5)     # what the J2 cams (printed) were cut for, with the roller at -ROLLER_XR
 # On the arm the lower levelling rod came to rest on the J2 hub saddle (at 32.2 in the model, 0.56 mm of air at
 # 33.5) just before the low cam clicked the switch (2026-12-13). The cams stay as printed; the switch moved
 # J2_SW_DX forward in the bracket, which brings both trip points up by 2.4 deg per mm (and the rod got a relief).
 J2_SW_DX = 1.0
 J2_LIM = (36.0, 153.9)         # where the cams trip the moved switch: limits.py's "trip points" line
-J3_LIM = (-71.5, 36.5)
+# J3's high trip was 36.5 until 2026-12-15: the crank's tip (r 8) comes down on the turret plate at 38.7, and on the
+# arm it got there before the switch clicked - 2.2 deg is less than a real switch is off by. The high cam now clicks
+# at 32, and the tip's corner that meets the plate is cut back (upper_arm.py, cr_tip_flat): the drive rod's eye
+# reaches the plate at 41. forearm.py's "past the trip points" lines hold every end to OVERTRAVEL.
+J3_LIM = (-71.5, 32.0)
+OVERTRAVEL = 6.0        # deg a joint must be free to run on past each click before anything solid stops it
 
 # ---- J1 (base frame: table z = 0, J1 = Z) ----
 # The switch stands on a collar clamped round the base housing, in front of the J1 axis: flat against a riser,

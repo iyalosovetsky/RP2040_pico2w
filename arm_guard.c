@@ -107,7 +107,7 @@
 #define ARM_J2_HOME_DEG 153.9f
 #endif
 #ifndef ARM_J3_HOME_DEG
-#define ARM_J3_HOME_DEG 36.5f
+#define ARM_J3_HOME_DEG 32.0f
 #endif
 #define ARM_LINK_MIN_DEG 30.0f
 #define ARM_LINK_MAX_DEG 140.0f

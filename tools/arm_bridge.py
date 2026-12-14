@@ -178,7 +178,7 @@ class Link(threading.Thread):
 
 class Sim(threading.Thread):
     """A board that is not there: the same calls as Link, joints that move in memory at the jog's feed rate."""
-    TRIP = ((-171.0, 171.0), (36.0, 153.9), (-71.5, 36.5))      # cad/endstop_dims.py
+    TRIP = ((-171.0, 171.0), (36.0, 153.9), (-71.5, 32.0))      # cad/endstop_dims.py
 
     def __init__(self):
         super().__init__(daemon=True)
