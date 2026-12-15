@@ -22,13 +22,14 @@ import Part
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CAD = os.path.dirname(HERE)
-DOCS = ("pg27", "base", "turret", "upper_arm", "forearm", "tools", "limits", "electronics")
+DOCS = ("pg27", "base", "turret", "upper_arm", "forearm", "tools", "limits", "electronics", "scanner")
 for f in DOCS:
     App.openDocument(os.path.join(CAD, f + ".FCStd"))
 D = {n: App.getDocument(n) for n in DOCS}
 TOL = 0.3
 sys.path.insert(0, CAD)
 import endstop_dims as ES  # noqa: E402
+import raptor_dims as RD   # noqa: E402
 V = App.Vector
 
 
@@ -207,6 +208,13 @@ parts = {
     "clamp_axial_52": shp("tools", "ClampAxial52"),
     "clamp_side_775": shp("tools", "ClampSide775"),
     "clamp_side_52": shp("tools", "ClampSide52"),
+    # the scanner in J4's place: mount, servo and screws in the fork's frame; the clasp and the scanner too, at
+    # tilt 0 (looking down) - the viewer turns those two about the servo axis (geom.scan_x, scan_z)
+    "scan_mount": shp("scanner", "ScanMount"),
+    "scan_servo": shp("scanner", "ScanServo"),
+    "scan_screws": shp("scanner", "ScanScrews"),
+    "scan_clasp": shp("scanner", "ScanClasp0"),
+    "scanner": shp("scanner", "Scanner0"),
 }
 
 
@@ -221,6 +229,10 @@ geom = {
     "fk_drop": val("tools", "fk_drop"), "br_t": val("tools", "br_t"), "shaft_reach": val("tools", "shaft_reach"),
     "tp_t": val("tools", "tp_t"), "cl_h": val("tools", "cl_h"), "cl_wall": val("tools", "cl_wall"),
     "d775": val("tools", "d775"), "d52": val("tools", "d52"),
+    "scan_x": val("scanner", "axis_x"), "scan_z": val("scanner", "axis_z"), "scan_glass": val("scanner", "glass"),
+    "scan_lo": val("scanner", "tilt_lo"), "scan_hi": val("scanner", "tilt_hi"), "scan_m": val("scanner", "mass"),
+    # the scanner's corners at tilt 0, from the tilt axis: (forward, up). Its lowest point at any tilt comes from these
+    "scan_hull": sorted({(round(-x, 1), round(z - RD.AXIS_Z, 1)) for _, _, pts in RD.SLABS for x, z in pts}),
 }
 motors = {
     "J1": mat(D["base"].getObject("J1_Motor").Placement),

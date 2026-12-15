@@ -67,7 +67,7 @@ ul.parts { margin: 0; padding: 0; list-style: none; display: flex; flex-directio
 ul.parts li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 8px; align-items: baseline; }
 ul.parts i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; transform: translateY(1px); }
 ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
-.ax[hidden] { display: none; }
+.ax[hidden], .row[hidden] { display: none; }
 .sec[hidden] { display: none; }
 .pad { display: grid; grid-template-columns: auto repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; }
 .pad .padt { grid-row: 1 / 3; font-size: 13px; color: var(--muted); padding-right: 4px; }
@@ -194,8 +194,9 @@ button.no { border-color: var(--bad); color: var(--bad); }
         <button data-tool="grip" class="on">Захват</button>
         <button data-tool="m775">Мотор 775</button>
         <button data-tool="spindle">Шпиндель 52</button>
+        <button data-tool="scan" title="Сканер CR-Scan Raptor на серві замість J4">Сканер</button>
       </div>
-      <div class="row" role="group" aria-label="Орієнтація J4">
+      <div class="row" role="group" aria-label="Орієнтація J4" id="rowax">
         <button data-ax="z" class="on">J4 вертикально (Z)</button>
         <button data-ax="y">J4 поперек руки (Y), нахил</button>
       </div>
@@ -274,7 +275,14 @@ button.no { border-color: var(--bad); color: var(--bad); }
     grip:    { m: 0.15, below: 90 },
     m775:    { m: 0.45, below: 121, y: { reach: 100, ro: ring(g.d775) } },
     spindle: { m: 1.13, below: 195, y: { reach: 139, ro: ring(g.d52) } },
+    // the scanner takes J4's place under the fork (cad/scanner.py): no J4 motor, the ST3215 tilts it
+    scan:    { m: g.scan_m, noJ4: true },
   };
+  // scanner tilt, deg (0 looks down, 90 forward), from the servo slider: 0 % = the close angle ($456), 100 % = the open one ($455)
+  const SCAN_T0 = 0, SCAN_T1 = 90;
+  const scanTilt = pct => SCAN_T0 + (SCAN_T1 - SCAN_T0) * pct / 100;
+  // the scanner's lowest point under its tilt axis at a tilt
+  const scanLow = t => { const c = Math.cos(t * Math.PI / 180), n = Math.sin(t * Math.PI / 180); return Math.min(...g.scan_hull.map(([x, z]) => x * n + z * c)); };
   let tool = 'grip', j4axis = 'z';
 
   // phones: the control rail floats over the view and can be hidden (set up before WebGL, so it works without it)
@@ -318,7 +326,8 @@ button.no { border-color: var(--bad); color: var(--bad); }
     crank: mat(0xd95c30), keeper: mat(0x4d9e85), pcb: mat(0xb3261e), skr: mat(0x1f2924), body: mat(0x2b3036, { metalness: 0.2, roughness: 0.6 }), gear: mat(0xbabfc7, { metalness: 0.4, roughness: 0.45 }),
     shaft: mat(0xdbdee0, { metalness: 0.6, roughness: 0.35 }), b609: mat(0x8078de, { metalness: 0.3, roughness: 0.45 }),
     thrust: mat(0xd9a340, { metalness: 0.4, roughness: 0.4 }), servo: mat(0x1e2226), finger: mat(0xcf5428),
-    toolBody: mat(0x3a4148, { metalness: 0.5, roughness: 0.4 }), spBody: mat(0xc8ccd0, { metalness: 0.7, roughness: 0.3 })
+    toolBody: mat(0x3a4148, { metalness: 0.5, roughness: 0.4 }), spBody: mat(0xc8ccd0, { metalness: 0.7, roughness: 0.3 }),
+    scanBody: mat(0xd4d7db, { metalness: 0.1, roughness: 0.6 })
   };
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), mat(0xffffff, { roughness: 1 }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
@@ -356,7 +365,7 @@ button.no { border-color: var(--bad); color: var(--bad); }
   const GROUP_OF = {
     base_housing: 'base', j1_keeper: 'base', turret_body: 'base', j1_hub: 'base',
     bearing_51211: 'bearing', ua_bush6803: 'bearing', b609_elbow: 'bearing', b609_wrist: 'bearing', b609_eplate: 'bearing',
-    j1_hub_screws: 'screw', pin_a: 'screw', pin_b: 'screw', pin_c: 'screw', pin_d: 'screw', pin_e: 'screw', pin_f: 'screw',
+    j1_hub_screws: 'screw', scan_screws: 'screw', pin_a: 'screw', pin_b: 'screw', pin_c: 'screw', pin_d: 'screw', pin_e: 'screw', pin_f: 'screw',
     elbow_axle: 'shaft', wrist_axle: 'shaft',
     ua_j2: 'lever', ua_j2_cap: 'lever', ua_j3: 'lever', crank: 'lever', crank_cap: 'lever', forearm: 'lever',
     elbow_plate: 'lever', rod_drive: 'lever', rod_low: 'lever', rod_up: 'lever', wrist_fork: 'lever',
@@ -499,6 +508,14 @@ button.no { border-color: var(--bad); color: var(--bad); }
   const flY = new THREE.Group(); flY.position.set(g.yx, 0, g.yz); brY.add(flY);
   flY.add(tag(at(cadMesh('flange_y', M.crank), -g.yx, 0, -g.yz), 'Фланець Y (друк): D-маточина + плита 50×50', 'tool'));
   fork.add(brZ, brY);
+  // the scanner in J4's place: mount, servo and screws fixed under the fork; the clasp with the scanner turns about the servo axis
+  const scanT = new THREE.Group(); scanT.position.set(g.scan_x, 0, g.scan_z);
+  scanT.add(at(part('scan_clasp', M.print, 'Затискач сканера (друк): ваш, з поворотного стенда, без змін — пружні губки на талії сканера, два вуха на двох качалках серви'), -g.scan_x, 0, -g.scan_z),
+            at(part('scanner', M.scanBody, 'Сканер Creality CR-Scan Raptor, 372 г: тут лише огинаюча з 17 шматків (cad/raptor_dims.py); скло з оптикою — вся грань, протилежна серві'), -g.scan_x, 0, -g.scan_z));
+  const scanG = grp(part('scan_mount', M.print2, 'Кріплення сканера (друк, пластиною на стіл, без підпор): чашка серви з вашого servoHolder під пластиною на 4 вставки вилки — стає замість кронштейна J4'),
+                    part('scan_servo', M.servo, 'ST3215 з двома качалками: лежить під вилкою хвостом до руки, вісь нахилу на 44 мм попереду і 45 мм нижче осі кисті; гвинти крізь стінки чашки в корпус'),
+                    part('scan_screws', M.gear, '4×M3×10 з циліндричною головкою: кріплення до вставок вилки, знизу крізь чашку, до того як у неї стане серва'), scanT);
+  fork.add(scanG);
 
   // tools: clamps from the CAD, tool bodies as simple shapes (not in the CAD); clamp frame = tool axis Z
   function toolBody775() {
@@ -537,7 +554,10 @@ button.no { border-color: var(--bad); color: var(--bad); }
       j4.min = -60; j4.max = 130; el('j4l').textContent = 'Нахил інструмента (0° вниз, 90° вперед)';
       st.j4 = Math.min(130, Math.max(-60, st.j4)); j4.value = Math.round(st.j4);
     }
-    brZ.visible = j4axis === 'z'; brY.visible = j4axis === 'y';
+    const scan = tool === 'scan';
+    brZ.visible = !scan && j4axis === 'z'; brY.visible = !scan && j4axis === 'y'; scanG.visible = scan;
+    j4.closest('.ax').hidden = scan; el('rowax').hidden = scan;      // no J4 with the scanner: its driver turns the table
+    el('jgl').textContent = scan ? 'Нахил сканера, серва ST3215 (0° вниз, 90° вперед)' : 'Захват ST3215, розкриття';
     Object.entries(ZT).forEach(([k, t]) => { t.visible = k === tool; });
     Object.entries(YT).forEach(([k, t]) => { t.visible = k === tool; });
   }
@@ -570,7 +590,7 @@ button.no { border-color: var(--bad); color: var(--bad); }
   }
 
   // the moving groups, by name: the model's own, and the same of its see-through copy (the target pose)
-  const RIG = { turret, upper, crank, fore, eplate, fork, rodD, rodL, rodU, flZ, flY };
+  const RIG = { turret, upper, crank, fore, eplate, fork, rodD, rodL, rodU, flZ, flY, scanT };
   function setRig(G, s) {
     const a2 = rad(s.j2), a3 = rad(s.j3);
     const f = [Math.cos(a3), Math.sin(a3)];
@@ -587,11 +607,16 @@ button.no { border-color: var(--bad); color: var(--bad); }
     G.rodU.position.set(E[0], 0, E[1] + LW); G.rodU.rotation.y = -a3;
     G.flZ.rotation.z = j4axis === 'z' ? rad(s.j4) : 0;
     G.flY.rotation.y = j4axis === 'y' ? -rad(s.j4) : 0;
+    G.scanT.rotation.y = -rad(scanTilt(s.jg ?? st.jg));
     return { a2, a3, E, W };
   }
   // tool point: offsets from the wrist axis (the fork stays level, so they don't depend on J2/J3), forward / up / sideways
   function toolOff(s) {
     const T = TOOLS[tool];
+    if (tool === 'scan') {                    // the middle of the glass
+      const t = rad(scanTilt(s.jg ?? st.jg));
+      return { dr: g.scan_x + g.scan_glass * Math.sin(t), dh: g.scan_z - g.scan_glass * Math.cos(t), sv: 0 };
+    }
     if (j4axis === 'z') return { dr: g.zx, dh: -FLANGE_UNDER - T.below, sv: 0 };
     const p = rad(s.j4);
     return { dr: g.yx + T.y.reach * Math.sin(p), dh: g.yz - T.y.reach * Math.cos(p), sv: yClamp(T.y.ro) };
@@ -623,14 +648,11 @@ button.no { border-color: var(--bad); color: var(--bad); }
     fL.position.set(0, open + 3, -FLANGE_UNDER - 69); fR.position.set(0, -open - 3, -FLANGE_UNDER - 69);
 
     // readouts: tool point in the turret frame (forward r, sideways s, height h)
-    const T = TOOLS[tool];
-    let r, s = 0, h;
-    if (j4axis === 'z') { r = W[0] + g.zx; h = D1 + W[1] - FLANGE_UNDER - T.below; }
-    else {
-      const p = rad(st.j4);
-      r = W[0] + g.yx + T.y.reach * Math.sin(p); h = D1 + W[1] + g.yz - T.y.reach * Math.cos(p);
-      s = yClamp(T.y.ro);
-    }
+    const T = TOOLS[tool], o = toolOff(st);
+    const r = W[0] + o.dr, s = o.sv, h = D1 + W[1] + o.dh;
+    // what must stay over the table: the tool point, or the lowest corner of the scanner
+    const hLow = tool === 'scan' ? D1 + W[1] + g.scan_z + scanLow(scanTilt(st.jg)) : h;
+    const mw = (T.noJ4 ? 0 : MM) + T.m;       // on the wrist: J4 with its bracket and the tool, or the scanner alone
     const yaw = rad(st.j1);
     el('tx').textContent = (r * Math.cos(yaw) - s * Math.sin(yaw)).toFixed(0) + ' мм';
     el('ty').textContent = (r * Math.sin(yaw) + s * Math.cos(yaw)).toFixed(0) + ' мм';
@@ -639,8 +661,8 @@ button.no { border-color: var(--bad); color: var(--bad); }
     el('lims').innerHTML = ['J1', 'J2', 'J3'].map(t => SW[t].on ? `<b style="color:var(--ok)">${t} ●</b>` : `${t} ○`).join(' ');
     const m2k = LK * L2, m3k = LK * L3 + 0.05;
     // the tool's offset from the wrist goes into the levelling rods; J2/J3 see its weight at the wrist
-    const t2 = Math.abs(G * (m2k * L2 / 2 + (m3k + MM + T.m + 0.04) * L2) * Math.cos(a2) / 1000);
-    const t3 = Math.abs(G * (m3k * L3 / 2 + (MM + T.m) * L3) * Math.cos(a3) / 1000);
+    const t2 = Math.abs(G * (m2k * L2 / 2 + (m3k + mw + 0.04) * L2) * Math.cos(a2) / 1000);
+    const t3 = Math.abs(G * (m3k * L3 / 2 + mw * L3) * Math.cos(a3) / 1000);
     [['b2', 't2', t2], ['b3', 't3', t3]].forEach(([b, o, v]) => {
       const i = el(b); i.style.width = Math.min(100, v / 4 * 100) + '%';
       i.style.background = v > LIM ? 'var(--bad)' : v > LIM * 0.8 ? 'var(--warn)' : 'var(--ok)';
@@ -648,7 +670,7 @@ button.no { border-color: var(--bad); color: var(--bad); }
     });
     const sEl = el('state');
     const atLimit = st.j3 <= Math.max(-67, st.j2 - 150) + 0.5 || st.j3 >= Math.min(34, st.j2 - 40) - 0.5;
-    if (h < 5) { sEl.textContent = 'Інструмент нижче столу'; sEl.style.color = 'var(--bad)'; }
+    if (hLow < 5) { sEl.textContent = tool === 'scan' ? 'Сканер нижче столу' : 'Інструмент нижче столу'; sEl.style.color = 'var(--bad)'; }
     else if (atLimit) { sEl.textContent = 'Межа: кут між ланками 30…140°'; sEl.style.color = 'var(--warn)'; }
     else { sEl.textContent = 'OK'; sEl.style.color = 'var(--ok)'; }
     if (phase) { sEl.textContent = phase; sEl.style.color = 'var(--accent)'; }
@@ -656,8 +678,10 @@ button.no { border-color: var(--bad); color: var(--bad); }
     el('gc').textContent = `G1 X${st.j1.toFixed(1)} Y${st.j2.toFixed(1)} Z${st.j3.toFixed(1)} A${st.j4.toFixed(1)} F900${tcmd}`;
     el('o1').textContent = st.j1.toFixed(0) + '°'; el('o2').textContent = st.j2.toFixed(0) + '°';
     el('o3').textContent = st.j3.toFixed(0) + '°'; el('o4').textContent = st.j4.toFixed(0) + '°';
-    el('og').textContent = (grip.tg ?? st.jg).toFixed(0) + '%';
+    el('og').textContent = ogTxt(grip.tg ?? st.jg);
   }
+  // the servo slider's readout: the gripper's opening, or the scanner's tilt
+  function ogTxt(p) { return tool === 'scan' ? scanTilt(+p).toFixed(0) + '°' : (+p).toFixed(0) + '%'; }
 
   // joint angle -> lever angle (CAD table) -> lever turned, switch clicked or not
   const JOINT = { J1: 'j1', J2: 'j2', J3: 'j3' };
@@ -694,12 +718,12 @@ button.no { border-color: var(--bad); color: var(--bad); }
     // the target is over once the servo is there (or has plainly stopped short of it)
     if (grip.tg != null && !grip.hold && grip.target != null
         && (Math.abs(live.servo - grip.target) <= 1.5 || performance.now() - grip.at > 6000)) gripClear();
-    if (grip.tg == null) { el('jg').value = p; el('og').textContent = p + '%'; }
+    if (grip.tg == null) { el('jg').value = p; el('og').textContent = ogTxt(p); }
     else ghostShow(true);
   }
   ids.forEach(id => el(id).addEventListener('input', () => {
     if (id === 'jg' && gripLive()) {
-      grip.hold = true; grip.tg = +el(id).value; grip.target = null; el('og').textContent = grip.tg + '%'; ghostShow(true); return;
+      grip.hold = true; grip.tg = +el(id).value; grip.target = null; el('og').textContent = ogTxt(grip.tg); ghostShow(true); return;
     }
     if (live.off && id !== 'jg') { liveInput(id); return; }
     stopDemo(); st[id] = +el(id).value; clampJ3(); syncInputs(); pose(); savePose();
@@ -711,7 +735,7 @@ button.no { border-color: var(--bad); color: var(--bad); }
   document.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => {
     tool = b.dataset.tool;
     document.querySelectorAll('[data-tool]').forEach(x => x.classList.toggle('on', x === b));
-    el('rowg').hidden = tool !== 'grip';   // only the gripper has the ST3215 servo
+    el('rowg').hidden = tool !== 'grip' && tool !== 'scan';   // the ST3215: the gripper's, or the scanner's tilt
     placeJ4(); pose();
   }));
   document.querySelectorAll('[data-ax]').forEach(b => b.addEventListener('click', () => {
@@ -1035,11 +1059,12 @@ button.no { border-color: var(--bad); color: var(--bad); }
     if (!ghost) makeGhost();
     const onlyGrip = !live.drag;                 // no joint is being moved: just the fingers, where the arm is
     if (onlyGrip) LJ.forEach(k => { tg[k] = st[k]; });
-    ghost.map.forEach((c, o) => { c.visible = o.visible && (!onlyGrip || !o.isMesh || o === fL || o === fR); });
+    ghost.map.forEach((c, o) => { c.visible = o.visible && (!onlyGrip || !o.isMesh || o === fL || o === fR || o.parent === scanT); });
     // what sits on the turret itself would only tint the real one unless J1 is part of the move
     const turned = Math.abs(tg.j1 - st.j1) > 0.5, arm = ghost.map.get(sh);
     ghost.copy.children.forEach(c => { if (c !== arm) c.visible = c.visible && turned; });
     setRig(ghost.G, tg);
+    if (grip.tg != null) ghost.G.scanT.rotation.y = -rad(scanTilt(grip.tg));
     [fL, fR].forEach((o, i) => {
       const c = ghost.map.get(o); c.position.copy(o.position);
       if (grip.tg != null) c.position.y = (i ? -1 : 1) * (fingerGap(grip.tg) + 3);
