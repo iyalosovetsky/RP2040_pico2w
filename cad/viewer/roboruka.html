@@ -246,7 +246,7 @@ button.no { border-color: var(--bad); color: var(--bad); }
         <li><i style="background:#7f77dd"></i><span>1× 6803, 17×26×5<small>плече з боку J3, на шийці кривошипа Ø17; до доставки друкована втулка</small></span></li>
         <li><i style="background:#cf5428"></i><span>Інтерфейс інструмента 50×50, 4×M3 на 40×40<small>фланець на валу J4; кронштейн Z (вертикально) або Y (нахил −60…130°)</small></span></li>
         <li><i style="background:#1e2226"></i><span>ST3215 / мотор 775 / шпиндель Ø52<small>змінні інструменти на фланці</small></span></li>
-        <li><i style="background:#1f2924"></i><span>BTT SKR Pico V1.0<small>на хомуті основи ззаду, спільному з кінцевиком J1: пластина на 2×M3×12 з гайками, плата на 4×M2.5×8 у пластик; ліворуч на тій самій пластині плата серви Waveshare, під нею GX16 столика і гніздо 12 В</small></span></li>
+        <li><i style="background:#1f2924"></i><span>BTT SKR Pico V1.0<small>на хомуті основи ззаду, спільному з кінцевиком J1: пластина на 2×M3×12 з гайками, плата на 4×M2.5×8 у пластик; ліворуч під 45° окреме крило (4×M3×12 у пластик) з платою серви Waveshare, під нею GX16 столика і гніздо 12 В</small></span></li>
         <li><i style="background:#5b7c96"></i><span>Друковані ланки<small>плече, передпліччя, кривошип, тяги, пластини</small></span></li>
       </ul>
     </section>
@@ -361,7 +361,7 @@ button.no { border-color: var(--bad); color: var(--bad); }
     ua_j2: 'lever', ua_j2_cap: 'lever', ua_j3: 'lever', crank: 'lever', crank_cap: 'lever', forearm: 'lever',
     elbow_plate: 'lever', rod_drive: 'lever', rod_low: 'lever', rod_up: 'lever', wrist_fork: 'lever',
     ua_spacers: 'spacer', elbow_washers: 'spacer',
-    skr_plate: 'elec', skr_pico: 'elec', servo_adapter: 'elec', table_socket: 'elec', power_socket: 'elec',
+    skr_plate: 'elec', servo_wing: 'elec', wing_screws: 'elec', skr_pico: 'elec', servo_adapter: 'elec', table_socket: 'elec', power_socket: 'elec',
     limit_collar: 'limit', endstop_j1: 'limit', limit_plate: 'limit',
     limit_flag: 'limit', endstops: 'limit',
     lever_j1: 'limit', lever_j2: 'limit', lever_j3: 'limit'
@@ -434,11 +434,13 @@ button.no { border-color: var(--bad); color: var(--bad); }
   const SW = {};   // the three limit switches: the lever turns, see swPose()
   SW.J1 = switchParts('J1', root);
 
-  root.add(part('skr_plate', M.print2, 'Пластина плат (друк): на бобишці хомута основи, 2×M3×12 у гайки; стійки під SKR Pico і плату серви (M2.5×8), унизу отвір під GX16 столика і ложемент гнізда 12 В, зверху рейка за роз\'ємами моторів зі стяжкою біля кожного і вушко під стяжку джгута з башти'));
+  root.add(part('skr_plate', M.print2, 'Пластина SKR (друк, пласко): на бобишці хомута основи, 2×M3×12 у гайки; стійки під SKR Pico (M2.5×8), зверху рейка за роз\'ємами моторів зі стяжкою біля кожного; лівий край зрізаний під 45°, за ним два скоси під вушка крила'));
+  root.add(part('servo_wing', M.print, 'Крило (друк, пласко, окрема деталь): стоїть під 45° до пластини SKR і огинає корпус; двома довгими вушками лягає на скоси пластини, 4×M3×12 у пластик — кут тримає момент від штекера GX16. На ньому стійки під плату серви (M2.5×8), отвір під GX16 столика, ложемент гнізда 12 В і вушко під стяжку джгута з башти'));
+  root.add(part('wing_screws', M.gear, '4×M3×12 з циліндричною головкою: крило до пластини SKR, по два в кожному вушку, угвинчуються в пластик скосів, викрутка ззаду-зліва'));
   root.add(part('skr_pico', M.skr, 'BTT SKR Pico V1.0, 85×56, з клемами 13 мм над платою: роз\'єми двигунів угору, кінцевики вниз, USB-C і живлення праворуч, якщо дивитись ззаду'));
-  root.add(part('servo_adapter', M.skr, 'Waveshare Bus Servo Adapter (A), 42×33: ліворуч від SKR Pico, якщо дивитись ззаду; порти серви вгору, клема 12 В униз, перемичка в положенні A'));
+  root.add(part('servo_adapter', M.skr, 'Waveshare Bus Servo Adapter (A), 42×33: на крилі ліворуч від SKR Pico, якщо дивитись ззаду; порти серви вгору, клема 12 В униз, перемичка в положенні A'));
   root.add(part('table_socket', M.gear, 'Гніздо GX16, 4 контакти, «мама»: мотор поворотного столика сканера; хвіст іде в роз\'єм E0 плати замість мотора J4'));
-  root.add(part('power_socket', M.skr, 'Гніздо живлення 12 В, DC-005 (5,5×2,1, під пайку): лежить у ложементі на краю пластини під стяжкою, штекер блока входить зліва; пара дротів на клему POWER плати SKR Pico і пара на клему плати серви'));
+  root.add(part('power_socket', M.skr, 'Гніздо живлення 12 В, DC-005 (5,5×2,1, під пайку): лежить у ложементі на краю крила під стяжкою, штекер блока входить зліва-спереду, вздовж крила; пара дротів на клему POWER плати SKR Pico і пара на клему плати серви'));
   root.add(pg27('J1 — 17HS15-1684S-PG27, поворот основи', CAD.motors.J1));
 
   const turret = new THREE.Group(); root.add(turret);

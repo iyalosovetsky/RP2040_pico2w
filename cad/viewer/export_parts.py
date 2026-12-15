@@ -151,6 +151,8 @@ parts = {
     "lever_j1": lever("J1"),
     "skr_plate": shp("electronics", "SkrPlate"),
     "skr_pico": shp("electronics", "SkrPico"),
+    "servo_wing": shp("electronics", "ServoWing"),
+    "wing_screws": shp("electronics", "WingScrews"),
     "servo_adapter": shp("electronics", "ServoAdapter"),
     "table_socket": shp("electronics", "TableSocket"),
     "power_socket": shp("electronics", "PowerSocket"),
