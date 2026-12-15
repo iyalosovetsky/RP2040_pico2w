@@ -8,8 +8,8 @@ for M2, three solder terminals (COM at the hinge end, NO, NC), a hinged strip le
 roller at its end. It is the Omron SS-5GL2 case, so the body, the holes and the roller's operating
 height are taken from that data sheet (en-ss.pdf); the user's lever is longer than the Omron one
 (the roller sits over the far end of the body), and its free height is scaled off the photo, so
-treat the lever numbers as +-1 mm. The seats take that up: every switch slides +-1.5 mm towards
-its cam on two slotted M2 screws.
+treat the lever numbers as +-1 mm. The seats take that up: every switch slides towards its cam on
+two slotted M2 screws (J1: +-1.5 mm; J2/J3: 1.5 away, 4 towards - see ADJ_IN).
 
 Switch frame: x along the body from the hinge end, y out of the lever face (the body is at y < 0),
 z up from the face it lies on (thickness).
@@ -42,6 +42,10 @@ FREE_TOP, FREE_TOP_MAX = 11.5, 12.0    # ... with nothing on it (photo; SS-5GL2:
 OVER = 0.6                             # a cam's flat holds the roller this far past the click (SS-5GL2 allows 1.2 at least)
 PRESS_TOP = OP_TOP - OVER              # roller top above the lever face on a cam's flat: what the seats are made for
 ADJ = 1.5                              # the slots: this much either way across the lever face
+# J2/J3 seats: on the arm (2026-12-15) the J3 switch sat at the cam end of its +-1.5 slots and the high cam's flat
+# still only just clicked it (8 deg late, on the flat instead of on the bevel) - the user's switch clicks about
+# 2 mm lower than OP_TOP. So these two slide further towards the cam than away from it.
+ADJ_OUT, ADJ_IN = 1.5, 4.0
 M2_NUT_AF, M2_NUT_T = 4.0, 1.6
 M2_LEN = 12.0                          # M2x12: 6.4 of switch + 4.0 of plastic + the nut
 

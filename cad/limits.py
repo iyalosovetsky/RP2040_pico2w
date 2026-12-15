@@ -32,19 +32,33 @@ to -y, under the cams on the crank's root ring (y -25.5..-20.5). One switch per 
 ends of travel. J1's switch stands against a riser on a collar clamped round the base housing,
 lever face up, roller on top; the flag hangs from the bracket's arm behind the turret and passes
 over it from either side.
-A cam's flat holds the roller 0.6 mm past the switch's click; each switch slides +-1.5 mm towards
-its cam on two slotted M2 screws to get that right.
+A cam's flat holds the roller 0.6 mm past the switch's click; each switch slides towards its cam on
+two slotted M2 screws to get that right (J2/J3: 1.5 mm away from the nominal place, 4 mm towards the cam).
+
+The J2/J3 switch screws go in from above with a screwdriver; their nuts lie in closed tracks in the
+bracket's floor. A track is a channel 4.3 wide (the nut's flats: it cannot turn) with a 0.4 mm floor
+under it (it cannot fall out, on the turret or off it) and the seat block for a roof (what the screw
+pulls it up against). In front of each seat, under the lever, the channel comes out from under the block
+as an open bay: the nut is dropped in there from above and pushed back under the seat, and can be
+nudged along from there with a pin while the screw is started. (Until 2026-12-15 the slots were open
+underneath and the turret plate was meant to hold the nuts in: on the arm they would not stay put, the
+user ended up with the screws from below and the nuts on top, worked with two pairs of tweezers.)
+Screwdriver from above (checked in the model, 3 mm shaft): J3's two screws are free with the upper arm
+leant back (J2 120..150) and the crank on its high cam, 0.8 mm beside the J3-side plate's hub - the shaft
+has to be 45 mm or longer; J2's two are free with the upper arm on its low cam (J2 36).
 
 Fitting:
   1. Solder the leads to the switches first (COM and NC, or COM and NO - see the README).
-  2. Take out the two hub screws at the front (x = +-13, y = -7.5). An M2 nut into each of the four
-     slots in the bracket's underside (the turret plate keeps them in). Bracket down between the
+  2. Take out the two hub screws at the front (x = +-13, y = -7.5). Bracket down between the
      cheeks, the two screws back as M3x25, their heads down the two wells in the seats.
-  3. A switch on each seat, lever towards the nearer cheek, its hinge end against the fence;
-     2x M2x12 down through it into the nuts. Loose.
-  4. Arm on. Turn the joint by hand until a cam's flat is over the roller. Slide the switch away
-     from the cam until it clicks open, then towards it until it clicks, then 0.6 mm more;
-     tighten. Turn the cam off the roller: the switch must click back (if not, it is too close).
+  3. An M2 nut into each of the four bays in front of the seats, flats along the channel, pushed
+     back under the seat. A switch on each seat, lever towards the nearer cheek, its hinge end
+     against the fence; 2x M2x12 down through it into the nuts, from above. Loose.
+  4. Arm on. Turn the joint by hand until a cam's flat is over the roller (J3: the high cam with the
+     upper arm leant back; J2: the low cam). Slide the switch away from the cam until it clicks open,
+     then towards it until it clicks, then 0.6 mm more; tighten from above. Turn the cam off the
+     roller: the switch must click back (if not, it is too close). Then the other cam of that joint:
+     it must click on its bevel too.
   4a. Leads: J3's straight across to the tie block in front of it, through the gap in the fence and onto
      the rail; J2's along under its terminals (tie block), round its hinge end, across the J1 arm (tie block)
      and onto the rail. All four ride the rail with the bundle and leave by the rear tie block. Small zip
@@ -91,10 +105,12 @@ BODY_H = bas.getObject("Params").body_h.Value    # its top
 Z_SEAT = SH_Z - ES.ROLLER_DEPTH - ES.SW_T / 2   # the J2/J3 switches lie on this
 BASE_T = 2.5                          # bracket floor
 HUB_HEAD, HUB_OVER = 3.0, 2.5         # M3 cap head on the turret plate; room kept over it under anything that bridges its hole
-HUB_SEAT = 2.8                        # the two hub screws' heads sit this high over the turret plate: above the
-                                      # roofs of the M2 nut slots, which reach under them
-NUT_W, NUT_C, NUT_TOP = ES.M2_NUT_AF + 0.3, 2.45, 2.0   # M2 nut slot: holds the nut by its flats; nut corner +
-                                      # clearance along the slot; open underneath, this deep
+HUB_SEAT = 3.2                        # the two hub screws' heads sit this high over the turret plate: above the
+                                      # roofs of the M2 nut tracks, which reach under them
+NUT_W, NUT_C = ES.M2_NUT_AF + 0.3, 2.45   # M2 nut track: holds the nut by its flats; nut corner + clearance along it
+NUT_FLOOR, NUT_ROOF = 0.4, 2.4        # J2/J3 tracks, over the turret plate: two layers of floor under the nut, and the
+                                      # roof the screw pulls it up against (2.0 of room for a 1.6 nut)
+NUT_BAY = 5.0                         # the open bay in front of a seat where a nut is dropped into its track
 NUT_CH = 2.0                          # J1: the nut channels' width along the screw
 SLOT_W = 2.4
 WALL = ES.M2_LEN - ES.SW_T - ES.M2_NUT_T   # plastic between a switch and its nut: the screw ends flush with the nut
@@ -184,14 +200,15 @@ for tag in ("J1", "J2", "J3"):
          f"{tag} limit switch, KW11-3Z-5A roller lever (bought)")
 
 # ---------------------------------------------------------- the bracket ---
-BLK_Y = (-H - ES.ADJ - 0.3, 0.3)      # a seat, across the lever face (switch frame)
+BLK_Y = (-H - ES.ADJ_OUT - 0.3, 0.3)  # a seat, across the lever face (switch frame)
 
 
 def half(sgn):
-    """Seat, fence, nut slots and screw slots of the J2 switch (sgn = 1); the J3 side is that turned half a
-    turn. The nuts go into slots in the bracket's underside before it goes on the turret (the turret plate then
-    holds them in); they slide along with the screw when the switch is set, and the flats stop them turning.
-    M2x12 ends flush with a nut pulled up to its slot's roof, 0.4 mm over the turret plate."""
+    """Seat, fence, nut tracks and screw slots of the J2 switch (sgn = 1); the J3 side is that turned half a
+    turn. A nut is dropped into the bay in front of the seat and pushed back under it; the track's floor
+    carries it, its walls stop it turning, and it slides along with the screw when the switch is set.
+    M2x12 from above ends 0.4 mm over the turret plate, right through a nut pulled up to the roof; the
+    screw slot goes on down through the floor so the tip never bottoms."""
     def bx(x0, x1, y0, y1, z0, z1):
         if sgn > 0:
             return box(x0, x1, y0, y1, z0, z1)
@@ -199,15 +216,19 @@ def half(sgn):
 
     xs = lambda x: x + X0 + (ES.J2_SW_DX if sgn > 0 else 0)   # switch x -> turret x (J2's is moved forward)  # noqa: E731
     ys = lambda y: y + Y2                 # switch y -> turret y  # noqa: E731
-    solids = [bx(xs(-0.6), xs(L + 0.6), ys(BLK_Y[0]), ys(BLK_Y[1]), TOP + BASE_T - 0.01, Z_SEAT),
+    yf = ys(BLK_Y[1])                     # the seat's front face (the cam's side)
+    solids = [bx(xs(-0.6), xs(L + 0.6), ys(BLK_Y[0]), yf, TOP + BASE_T - 0.01, Z_SEAT),
               # fence at the hinge end: the switch slides along it, so it stays square to the cam's path
-              bx(xs(-2.2), xs(-0.2), ys(BLK_Y[0]), ys(BLK_Y[1]), TOP + BASE_T - 0.01, Z_SEAT + 3.0)]
+              bx(xs(-2.2), xs(-0.2), ys(BLK_Y[0]), yf, TOP + BASE_T - 0.01, Z_SEAT + 3.0)]
     cuts = []
     for hx, hy in ES.SW_HOLES:
-        cuts += [bx(xs(hx) - NUT_W / 2, xs(hx) + NUT_W / 2, ys(hy) - ES.ADJ - NUT_C, ys(hy) + ES.ADJ + NUT_C,
-                    TOP - 1, TOP + NUT_TOP),
-                 bx(xs(hx) - SLOT_W / 2, xs(hx) + SLOT_W / 2, ys(hy) - ES.ADJ - SLOT_W / 2, ys(hy) + ES.ADJ + SLOT_W / 2,
-                    TOP + NUT_TOP - 0.5, Z_SEAT + 1)]
+        ya, yb = ys(hy) - ES.ADJ_OUT, ys(hy) + ES.ADJ_IN     # the screw's travel: yb is towards the cam
+        xa, xb = xs(hx) - NUT_W / 2, xs(hx) + NUT_W / 2
+        solids.append(bx(xa - 1.2, xb + 1.2, yf - 0.01, yf + NUT_BAY + 1.2, TOP, TOP + BASE_T))   # floor round the bay
+        cuts += [bx(xa, xb, ya - NUT_C, yf + 0.01, TOP + NUT_FLOOR, TOP + NUT_ROOF),              # track under the seat
+                 bx(xa, xb, yf, yf + NUT_BAY, TOP + NUT_FLOOR, TOP + BASE_T + 1),                  # bay, open on top
+                 bx(xs(hx) - SLOT_W / 2, xs(hx) + SLOT_W / 2, ya - SLOT_W / 2, yb + SLOT_W / 2,
+                    TOP - 1, Z_SEAT + 1)]                                                          # screw slot, right through
     return solids, cuts
 
 
@@ -369,7 +390,8 @@ for o in (fl, cf, cr):
     print(f"{o.Name} vol {o.Shape.Volume / 1000:.2f} cm3 valid {o.Shape.isValid()} solids {len(o.Shape.Solids)}")
 print(f"LimitPlate vol {plate.Volume / 1000:.2f} cm3 valid {plate.isValid()} solids {len(plate.Solids)}")
 print(f"switch screws J2/J3: M2x{ES.M2_LEN:g} from the switch's top ends {Z_SEAT + T - ES.M2_LEN - TOP:.1f} mm over the turret plate; "
-      f"nut slot roof {NUT_TOP:.1f} mm over it, so the screw is {TOP + NUT_TOP - (Z_SEAT + T - ES.M2_LEN):.1f} mm into the nut")
+      f"nut track {NUT_FLOOR:.1f}..{NUT_ROOF:.1f} mm over it, so the screw goes {TOP + NUT_ROOF - (Z_SEAT + T - ES.M2_LEN):.1f} mm past the roof "
+      f"(nut {ES.M2_NUT_T:g}); switch travel {ES.ADJ_OUT:g} mm out, {ES.ADJ_IN:g} mm towards the cam")
 print(f"switch screws J1: M2x{ES.M2_LEN:g} ends {WALL + NUT_CH - (ES.M2_LEN - T):.1f} mm short of the nut channel's far wall, "
       f"{ES.M2_LEN - T - WALL:.1f} mm into the nut")
 rise = ES.FREE_TOP_MAX - ES.PRESS_TOP
