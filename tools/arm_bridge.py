@@ -47,7 +47,7 @@ class Link(threading.Thread):
         self.rt = collections.deque()             # real-time bytes, sent at once
         self.console = collections.deque(maxlen=60)
         self.state = dict(connected=False, status="", naxes=0, mpos=[], has_wpos=False, wpos=[], feed=0.0,
-                          speed=0.0, alarm=None, wcs=None, pins="", sg=None, servo=None)
+                          speed=0.0, alarm=None, wcs=None, pins="", sg=None, servo=None, grip=None)
         self.wco = None
         self.pending = None                       # (line, sent at)
         self.jog = None                           # a jog line waiting for the cancel before it to take
@@ -113,12 +113,23 @@ class Link(threading.Thread):
         with self.lock:
             self.state.update(st)
 
+    def grip_setting(self, text):
+        # $455 / $456: the gripper's open and close angles, for the page's gripper slider
+        m = re.match(r"^\$45([56])=(-?[\d.]+)$", text.replace(" ", ""))
+        if m:
+            with self.lock:
+                g = dict(self.state["grip"] or {})
+                g["open" if m.group(1) == "5" else "close"] = float(m.group(2))
+                self.state["grip"] = g
+
     def line(self, text):
         if text.startswith("<") and text.endswith(">"):
             self.parse_status(text)
             return
         if text == "ok" or text.startswith("error:"):
             if self.pending:
+                if text == "ok":
+                    self.grip_setting(self.pending[0])
                 with self.lock:
                     self.console.append(f"{self.pending[0]}  ->  {text}")
                 self.pending = None
@@ -126,6 +137,8 @@ class Link(threading.Thread):
         if text.startswith("ALARM:"):
             with self.lock:
                 self.state["alarm"] = text
+        if text.startswith("$45"):
+            self.grip_setting(text)
         if text:
             with self.lock:
                 self.console.append(text)
@@ -137,6 +150,7 @@ class Link(threading.Thread):
                     with self.lock:
                         self.state["connected"] = True
                         self.console.append(f"[bridge] {self.port} open")
+                        self.queue.extend(x for x in ("$455", "$456") if x not in self.queue)
                     self.pending, buf, last_poll, jog_at = None, b"", 0.0, 0.0
                     while True:
                         now = time.time()
@@ -271,6 +285,8 @@ class Sim(threading.Thread):
 
 
 def make_handler(link):
+    seen = {}
+
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
@@ -292,9 +308,23 @@ def make_handler(link):
             self.send_header("Access-Control-Allow-Headers", "Content-Type")
             self.end_headers()
 
+        def note(self, what):
+            # who is talking to the bridge: one entry per browser, for "the page does nothing" questions
+            c = seen.setdefault((self.client_address[0], self.headers.get("User-Agent", "?")), dict(polls=0, posts=[]))
+            c["last"] = time.time()
+            if what is None:
+                c["polls"] += 1
+            else:
+                c["posts"] = (c["posts"] + [what])[-8:]
+
         def do_GET(self):
             path = self.path.split("?")[0]
+            if path == "/api/clients":
+                now = time.time()
+                return self.send(200, json.dumps([dict(ip=k[0], agent=k[1], idle=round(now - v["last"], 1), polls=v["polls"],
+                                                       posts=v["posts"]) for k, v in seen.items()]))
             if path == "/api/status":
+                self.note(None)
                 return self.send(200, json.dumps(link.snapshot()))
             if path in ("/", "/index.html"):
                 path = "/roboruka.html"
@@ -308,6 +338,7 @@ def make_handler(link):
             path = self.path.split("?")[0]
             body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode(errors="replace")
             lines = [x.strip() for x in body.splitlines() if x.strip()]
+            self.note(time.strftime("%H:%M:%S ") + path[5:] + (" " + "; ".join(lines)[:60] if lines else ""))
             if path == "/api/gcode":
                 return self.send(200, json.dumps({"queued": link.push(lines), "rejected": 0}))
             if path == "/api/jog":

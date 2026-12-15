@@ -533,7 +533,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
   const ids = ['j1', 'j2', 'j3', 'j4', 'jg'];
   const el = id => document.getElementById(id);
   const st = { j1: 20, j2: 78, j3: -30, j4: 0, jg: 70 };
-  const live = { off: null, ctl: false, mpos: null, drag: null, moving: 0, f: 10, seen: false };
+  const live = { off: null, ctl: false, mpos: null, drag: null, moving: 0, f: 10, seen: false, servo: null, grip: null };
   ids.forEach(id => st[id] = +el(id).value);
   // the page starts in the pose it was last left in (set by hand, or the tied arm's): with no homing yet that is
   // the pose the arm is most likely still in, so tying it again is one click
@@ -661,11 +661,34 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
   }
   function syncInputs() { ids.forEach(id => { el(id).value = Math.round(st[id]); }); }
 
+  // the gripper slider and the real servo: 0 % is the close angle ($456), 100 % the open one ($455).
+  // Dragging sends M101 Q.. as it goes; left alone, the slider follows the angle the servo reports.
+  const grip = { hold: false, sent: 0, target: null, at: 0 };
+  const gripLive = () => !!live.grip && live.servo != null && live.grip.open != null && live.grip.close != null
+    && Math.abs(live.grip.open - live.grip.close) > 1;
+  function gripSend(force) {
+    const now = performance.now();
+    if (!force && now - grip.sent < 150) return;
+    grip.sent = grip.at = now;
+    grip.target = live.grip.close + (live.grip.open - live.grip.close) * st.jg / 100;
+    post('/api/gcode', 'M101 Q' + grip.target.toFixed(1));
+  }
+  function gripFollow() {
+    if (!gripLive() || grip.hold) return;
+    if (grip.target != null && Math.abs(live.servo - grip.target) > 1.5 && performance.now() - grip.at < 6000) return;   // still on its way
+    grip.target = null;
+    const p = Math.max(0, Math.min(100, Math.round(100 * (live.servo - live.grip.close) / (live.grip.open - live.grip.close))));
+    if (p !== st.jg) { st.jg = p; el('jg').value = p; pose(); }
+  }
   ids.forEach(id => el(id).addEventListener('input', () => {
     if (live.off && id !== 'jg') { liveInput(id); return; }
     stopDemo(); st[id] = +el(id).value; clampJ3(); syncInputs(); pose(); savePose();
+    if (id === 'jg' && gripLive()) { grip.hold = true; gripSend(false); }
   }));
-  ids.forEach(id => el(id).addEventListener('change', () => { if (live.off && id !== 'jg') liveGo(); }));
+  ids.forEach(id => el(id).addEventListener('change', () => {
+    if (id === 'jg') { if (gripLive()) gripSend(true); grip.hold = false; return; }
+    if (live.off) liveGo();
+  }));
   document.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => {
     tool = b.dataset.tool;
     document.querySelectorAll('[data-tool]').forEach(x => x.classList.toggle('on', x === b));
@@ -1047,6 +1070,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
     el('lvsg').textContent = d.sg ? d.sg.slice(0, 4).map(v => v ?? '–').join('  ') : '—';
     const con = d.console || [];
     el('lvservo').textContent = d.servo == null ? '—' : d.servo.toFixed(1) + '°';
+    live.servo = d.connected && d.servo != null ? d.servo : null; live.grip = d.grip || null; gripFollow();
     // the last replies of the board, newest at the bottom; kept scrolled down unless the user scrolled up
     const msg = el('lvmsg'), txt = con.slice(-8).map(explain).join('\n');
     if (msg.textContent !== txt) {
