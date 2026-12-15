@@ -306,7 +306,20 @@ static void guard_poll (void *data)
 // target is in machine coordinates: degrees below each joint's home trip point
 static bool checkTravelLimits (float *target, axes_signals_t axes, bool is_cartesian, work_envelope_t *envelope)
 {
-    bool ok = check_travel_limits(target, axes, is_cartesian, envelope);
+    // Homing leaves a joint at -pulloff, which is also the envelope's edge; rounded to whole steps it can lie a
+    // fraction of a step outside (6 deg = 1432.07 steps -> -5.9997), and grbl then refuses every move, since a
+    // joint that is not named in a block keeps that position as its target. Allow one step each way.
+    work_envelope_t env;
+    uint_fast8_t idx = N_AXIS;
+
+    memcpy(&env, envelope, sizeof(work_envelope_t));
+    do {
+        float step = 1.0f / settings.axis[--idx].steps_per_mm;
+        env.min.values[idx] -= step;
+        env.max.values[idx] += step;
+    } while(idx);
+
+    bool ok = check_travel_limits(target, axes, is_cartesian, &env);
 
     if(ok && guard.link_check && (sys.homed.mask & ARM_LINK_AXES) == ARM_LINK_AXES) {
 
