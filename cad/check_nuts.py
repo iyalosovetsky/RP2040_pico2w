@@ -105,23 +105,24 @@ tp = docs["turret"].getObject("Params"); bp = docs["base"].getObject("Params")
 TOP, SH_Z = tp.plate_top.Value, tp.shoulder_z.Value
 HR, BODY_H = bp.body_od.Value / 2, bp.body_h.Value
 M2 = dict(af=ES.M2_NUT_AF, t=ES.M2_NUT_T)
+M25 = dict(af=ES.PLATE_NUT_AF, t=ES.PLATE_NUT_T)   # J2/J3 seats
 X0 = -(ES.ROLLER_XR + ES.ROLLER_X)
 Y2, Y3 = ES.J2_FACE - ES.PRESS_TOP, ES.J3_FACE + ES.PRESS_TOP
 MIR = Y2 + Y3
 plate = lim.getObject("LimitPlate").Shape
 # J2/J3: closed tracks in the floor (limits.py NUT_FLOOR / NUT_ROOF / NUT_BAY): the nut is dropped into the bay in
 # front of the seat from above, then pushed back under the seat
-zc = TOP + 2.4 - ES.M2_NUT_T / 2     # the nut pulled up to the roof
-YF, BAY = Y2 + 0.3, 5.0              # the seat's front face (J2 frame) and the bay beyond it
+zc = TOP + ES.PLATE_NUT_ROOF - ES.PLATE_NUT_T / 2     # the nut pulled up to the roof
+YF, BAY = Y2 + 0.3, ES.PLATE_NUT_BAY              # the seat's front face (J2 frame) and the bay beyond it
 for hx, hy in ES.SW_HOLES:
     x = hx + X0
-    check("limit_plate J2 bay %g" % hx, plate, V(x + ES.J2_SW_DX, YF + BAY / 2, zc), "z", (0, 0, -1), travel=4, **M2)
-    check("limit_plate J3 bay %g" % hx, plate, V(-x, MIR - (YF + BAY / 2), zc), "z", (0, 0, -1), travel=4, **M2)
+    check("limit_plate J2 bay %g" % hx, plate, V(x + ES.J2_SW_DX, YF + BAY / 2, zc), "z", (0, 0, -1), travel=4, **M25)
+    check("limit_plate J3 bay %g" % hx, plate, V(-x, MIR - (YF + BAY / 2), zc), "z", (0, 0, -1), travel=4, **M25)
     for adj in (-ES.ADJ_OUT, 0, ES.ADJ_IN):
         y = Y2 + hy + adj
         run = YF + BAY / 2 - y           # from the bay's middle back to here
-        check("limit_plate J2 hole %g adj %+g" % (hx, adj), plate, V(x + ES.J2_SW_DX, y, zc), "z", (0, -1, 0), travel=run, **M2)
-        check("limit_plate J3 hole %g adj %+g" % (hx, adj), plate, V(-x, MIR - y, zc), "z", (0, 1, 0), travel=run, **M2)
+        check("limit_plate J2 hole %g adj %+g" % (hx, adj), plate, V(x + ES.J2_SW_DX, y, zc), "z", (0, -1, 0), travel=run, **M25)
+        check("limit_plate J3 hole %g adj %+g" % (hx, adj), plate, V(-x, MIR - y, zc), "z", (0, 1, 0), travel=run, **M25)
 FX = -(ES.J1_FLAG_R[0] + ES.J1_FLAG_R[1]) / 2
 check("limit_plate flag nut (under arm)", plate, V(FX, 0, TOP + 1.4), "z", (0, 0, 1))
 cf, cr = lim.getObject("LimitCollarFront").Shape, lim.getObject("LimitCollarRear").Shape
