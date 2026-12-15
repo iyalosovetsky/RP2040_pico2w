@@ -159,7 +159,7 @@ if(ROBOT_ARM)
     endforeach()
     # Homing on the limit switches (cad/endstop_dims.py has the numbers these are copied from, cad/limits.py
     # the hardware). One switch per joint trips at both ends of its travel; as measured on the arm
-    # (endstop_dims.py *_REAL, 2026-12-15): J1 +-171.65, J2 35.0/156.1, J3 -71.2/40.4 deg. J2 and J3 home together, towards + (arm up and back, away from the table): at the
+    # (endstop_dims.py *_REAL, 2026-12-15): J1 +-171.65, J2 35.0/156.1, J3 -69.5/40.4 deg. J2 and J3 home together, towards + (arm up and back, away from the table): at the
     # same rate the angle between the links doesn't change until one of them is home, and from there it
     # only moves towards its value at the home pose - no folding or over-stretching on the way, whatever
     # the starting pose. J1 after them. Machine zero is the + trip point, the working range ends 6 deg
@@ -167,7 +167,7 @@ if(ROBOT_ARM)
     # other trip point: travel = span + 6 - 2.
     target_compile_definitions(grblHAL PUBLIC DEFAULT_X_MAX_TRAVEL=347.3f)
     target_compile_definitions(grblHAL PUBLIC DEFAULT_Y_MAX_TRAVEL=125.1f)
-    target_compile_definitions(grblHAL PUBLIC DEFAULT_Z_MAX_TRAVEL=115.6f)
+    target_compile_definitions(grblHAL PUBLIC DEFAULT_Z_MAX_TRAVEL=113.9f)
     # arm_guard.c: the joint angles at the home trip points (J2_REAL[1], J3_REAL[1]) for the link angle check
     target_compile_definitions(grblHAL PUBLIC ARM_J2_HOME_DEG=156.1f)
     target_compile_definitions(grblHAL PUBLIC ARM_J3_HOME_DEG=40.4f)

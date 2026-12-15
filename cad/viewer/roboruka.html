@@ -169,7 +169,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
       <div class="ax"><b>J2</b><label for="j2">Плече, кут до горизонту</label><output id="o2"></output>
         <input type="range" id="j2" min="38" max="150" step="1" value="78"></div>
       <div class="ax"><b>J3</b><label for="j3">Передпліччя, кут до горизонту</label><output id="o3"></output>
-        <input type="range" id="j3" min="-69" max="34" step="1" value="-30"></div>
+        <input type="range" id="j3" min="-67" max="34" step="1" value="-30"></div>
       <div class="ax"><b>J4</b><label for="j4" id="j4l">Обертання інструмента</label><output id="o4"></output>
         <input type="range" id="j4" min="-180" max="180" step="1" value="0"></div>
       <div class="ax" id="rowg"><b>S</b><label for="jg" id="jgl">Захват ST3215, розкриття</label><output id="og"></output>
@@ -549,7 +549,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
 
   function clampJ3() {
     // angle between the links = 180 + (J3 - J2), kept within 30..140 deg
-    const lo = Math.max(-69, st.j2 - 150), hi = Math.min(34, st.j2 - 40);
+    const lo = Math.max(-67, st.j2 - 150), hi = Math.min(34, st.j2 - 40);
     st.j3 = Math.min(hi, Math.max(lo, st.j3));
   }
 
@@ -630,7 +630,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
       el(o).textContent = v.toFixed(2) + ' Н·м';
     });
     const sEl = el('state');
-    const atLimit = st.j3 <= Math.max(-69, st.j2 - 150) + 0.5 || st.j3 >= Math.min(34, st.j2 - 40) - 0.5;
+    const atLimit = st.j3 <= Math.max(-67, st.j2 - 150) + 0.5 || st.j3 >= Math.min(34, st.j2 - 40) - 0.5;
     if (h < 5) { sEl.textContent = 'Інструмент нижче столу'; sEl.style.color = 'var(--bad)'; }
     else if (atLimit) { sEl.textContent = 'Межа: кут між ланками 30…140°'; sEl.style.color = 'var(--warn)'; }
     else { sEl.textContent = 'OK'; sEl.style.color = 'var(--ok)'; }

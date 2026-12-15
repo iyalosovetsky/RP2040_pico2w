@@ -179,7 +179,7 @@ class Link(threading.Thread):
 
 class Sim(threading.Thread):
     """A board that is not there: the same calls as Link, joints that move in memory at the jog's feed rate."""
-    TRIP = ((-171.65, 171.65), (35.0, 156.1), (-71.2, 40.4))    # cad/endstop_dims.py *_REAL
+    TRIP = ((-171.65, 171.65), (35.0, 156.1), (-69.5, 40.4))    # cad/endstop_dims.py *_REAL
     PULLOFF = 6.0                                                # ... PULLOFF
 
     def __init__(self):

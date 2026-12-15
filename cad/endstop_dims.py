@@ -140,8 +140,12 @@ J1_FLAG_W = J1_FLAG_FLAT + 2 * J1_RAMP_L
 # (2026-12-15, laser level: J2 vertical = 90, J3 horizontal = 0), not the *_LIM the cams are cut to:
 J1_REAL = (-171.65, 171.65)   # 343.3 between the clicks, taken as symmetric about the middle
 J2_REAL = (35.0, 156.1)       # low: 33.8 after a long run down, 35.0 after a short one (2.5 deg of play near vertical)
-J3_REAL = (-71.2, 40.4)       # high: the cam only clicks the switch on its flat, 8 deg late - comes back towards 32
+J3_REAL = (-69.5, 40.4)       # high: the cam only clicks the switch on its flat, 8 deg late - comes back towards 32
                               # once the switch is slid to the cam on the reprinted bracket. MEASURE AGAIN THEN.
+                              # low: 109.9 below the home click, counted by the homed firmware (J2 = 70). Against the
+                              # level it was -71.2 with the high click taken at J2 = 90, not at J2 = 156 where homing
+                              # takes it: 1.7 deg apart, most likely the gearbox play changing sides with the pose.
+                              # What matters to the soft limit is the count from the home click.
 # The switches let go 3.4 (J1), 4.5 (J2), 2.5 (J3) deg back from where they click, and grbl's homing fails
 # (alarm 8) if a switch is still pressed after the pull-off.
 PULLOFF = 6.0      # $27: backs off the switch by this after homing; also kept clear of it by the soft limits
