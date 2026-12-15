@@ -73,7 +73,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
 .pad .padt { grid-row: 1 / 3; font-size: 13px; color: var(--muted); padding-right: 4px; }
 .pad .padstep { grid-column: 2 / 5; display: flex; gap: 6px; align-items: center; justify-content: flex-end; order: 3; }
 .pad .padstep button { padding: 2px 9px; font-size: 12.5px; } .pad .padstep i { font-style: normal; font-size: 12.5px; color: var(--muted); }
-.pad button.no { border-color: var(--bad); color: var(--bad); }
+button.no { border-color: var(--bad); color: var(--bad); }
 #lvmsg:empty { display: none; }
 #lvmsg { white-space: pre; max-height: 11.5em; overflow-y: auto; font-size: 12px; line-height: 1.45; }
 #lvcmdf { flex-wrap: nowrap; }
@@ -232,7 +232,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
       <code class="g" id="gc"></code>
       <div class="row"><button id="copy">Копіювати G-code</button></div>
       <p class="small">X = J1, Y = J2, Z = J3 (абсолютний кут), A = J4, у градусах. M102 / M103 відкривають і закривають захват.</p>
-      <p class="small">Хомінг як у прошивці: спершу J2 і J3 разом у бік +, потім J1; кожен суглоб швидко (10°/с) до кінцевика, назад на 3°, повільно (1°/с) до кінцевика ще раз і знову назад на 3°. Як кулачок утискає ролик мікрика на кожному куті, пораховано з CAD.</p>
+      <p class="small">Хомінг як у прошивці: спершу J2 і J3 разом у бік +, потім J1; кожен суглоб швидко (10°/с) до кінцевика, назад на 6°, повільно (1°/с) до кінцевика ще раз і знову назад на 6°. Як кулачок утискає ролик мікрика на кожному куті, пораховано з CAD.</p>
     </section>
 
     <section class="sec" aria-labelledby="h-parts">
@@ -736,14 +736,30 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
     startHoming();
   }
   el('demo').addEventListener('click', () => { if (demo === 'demo') stopDemo(); else startDemo('demo'); });
-  el('homing').addEventListener('click', () => { if (demo === 'homing') stopDemo(); else startDemo('homing'); });
-  el('home').addEventListener('click', () => { stopDemo(); Object.assign(st, { j1: 0, j2: 100, j3: -20, j4: 0, jg: 70 }); syncInputs(); pose(); });
+  // with a board on the line these two act on the real arm: homing is the firmware's own $H, parking is a move
+  // to the parked pose set up like any other target (ghost first, and only with "Керувати" on)
+  const PARK = { j1: 0, j2: 100, j3: -20, j4: 0 };
+  const refuse = b => { b.classList.add('no'); setTimeout(() => b.classList.remove('no'), 400); };
+  el('homing').addEventListener('click', () => {
+    if (live.mpos) { stopDemo(); post('/api/gcode', '$H'); return; }
+    if (demo === 'homing') stopDemo(); else startDemo('homing');
+  });
+  el('home').addEventListener('click', () => {
+    if (live.off) {
+      if (!live.ctl || !live.mpos) { refuse(el('home')); return; }
+      liveBegin();
+      LJ.forEach(k => { tg[k] = PARK[k]; live.drag[k] = live.drag[k] || { v0: lvShown[k] ?? Math.round(st[k]), s0: st[k] }; el(k).value = Math.round(PARK[k]); });
+      ghostShow(true); liveGo();
+      return;
+    }
+    stopDemo(); Object.assign(st, PARK, { jg: 70 }); syncInputs(); pose();
+  });
 
   // ---- homing, as CMakeLists.txt sets it up: $44 = J2 + J3, $45 = J1, all towards +;
-  // seek 600 deg/min, pull-off 3 deg (at the seek rate), locate 60 deg/min, pull-off again ----
-  const HR = { seek: 10, feed: 1, pull: 3 };
+  // seek 600 deg/min, pull-off 6 deg (at the seek rate), locate 60 deg/min, pull-off again ----
+  const HR = { seek: 10, feed: 1, pull: 6 };
   const CYCLES = [['j2', 'j3'], ['j1']], SW_OF = { j1: 'J1', j2: 'J2', j3: 'J3' };
-  const PHASES = [['seek', 'швидко до кінцевика'], ['pull', 'назад на 3°'], ['locate', 'повільно до кінцевика'], ['pull', 'назад на 3°']];
+  const PHASES = [['seek', 'швидко до кінцевика'], ['pull', 'назад на 6°'], ['locate', 'повільно до кінцевика'], ['pull', 'назад на 6°']];
   let homing = null;
   // while homing, everything but the switches goes see-through so the rollers can be watched; the
   // viewer's own x-ray settings come back afterwards
@@ -1081,6 +1097,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
     const sec = el('livesec'), state = el('lvstate');
     sec.hidden = false;
     live.mpos = d.connected && d.mpos && d.mpos.length >= 3 ? d.mpos : null;
+    if (!!live.mpos !== live.conn) { live.conn = !!live.mpos; liveUI(); }
     const stt = d.connected ? (d.status || '…') : 'плата не відповідає';
     state.textContent = (d.sim ? 'симуляція · ' : '') + (d.alarm ? `${stt} · ${explain(d.alarm)}` : stt);
     state.className = 'pill ' + (!d.connected ? 'off' : /^(Alarm|Door|Hold)/.test(stt) ? 'bad' : 'run');
@@ -1117,7 +1134,10 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
     el('lvctl').disabled = !live.off; el('lvctl').classList.toggle('on', live.ctl);
     el('lvsync').classList.toggle('on', !!live.off);
     el('lvsync').textContent = live.off ? 'Відв\'язати' : 'Прив\'язати позу';
-    ['demo', 'homing', 'home'].forEach(k => { el(k).disabled = !!live.off; });
+    el('demo').disabled = !!live.off;
+    el('homing').title = live.mpos ? 'Справжній хомінг: шле платі $H' : 'Анімація хомінгу на моделі';
+    el('home').title = !live.off ? 'Модель у позу парковки: J1 0°, J2 100°, J3 −20°'
+      : live.ctl ? 'Веде справжню руку в позу парковки: J1 0°, J2 100°, J3 −20°' : 'Парковка справжньої руки: спершу ввімкніть «Керувати»';
     el('lvhint').textContent = !live.off ? 'Плата на зв\'язку. Виставте повзунками позу справжньої руки і натисніть «Прив\'язати позу».'
       : live.ctl ? 'Керування ввімкнено: повзунок або кнопки «Кисть» ставлять ціль (напівпрозора рука), рух починається, коли відпустити. «Стоп» скасовує.'
       : 'Модель іде за рукою. «Керувати» дає повзункам і кнопкам «Кисть» рухати руку.';
