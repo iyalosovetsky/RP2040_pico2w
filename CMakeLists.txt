@@ -171,10 +171,11 @@ if(ROBOT_ARM)
     # arm_guard.c: the joint angles at the home trip points (J2_REAL[1], J3_REAL[1]) for the link angle check
     target_compile_definitions(grblHAL PUBLIC ARM_J2_HOME_DEG=156.1f)
     target_compile_definitions(grblHAL PUBLIC ARM_J3_HOME_DEG=40.4f)
-    # $22=5: homing on, required after power-up; no single-axis homing (J2 and J3 must go together).
+    # $22=1: homing on; no single-axis homing (J2 and J3 must go together). NOT required after power-up
+    # (init lock): an unpowered arm drops onto its switches, the guard refuses to home from a switch whose
+    # end it doesn't know, and with the lock grbl refuses $X and jogging until homed - no way out (tried).
     # $21=5: hard limits, J4 left out. $20=1: soft limits.
     target_compile_definitions(grblHAL PUBLIC DEFAULT_HOMING_ENABLE=1)
-    target_compile_definitions(grblHAL PUBLIC DEFAULT_HOMING_INIT_LOCK=1)
     target_compile_definitions(grblHAL PUBLIC DEFAULT_HARD_LIMIT_ENABLE=1)
     target_compile_definitions(grblHAL PUBLIC DEFAULT_SOFT_LIMIT_ENABLE=1)
     target_compile_definitions(grblHAL PUBLIC DEFAULT_A_MAX_TRAVEL=360.0f)       # J4 has no switch

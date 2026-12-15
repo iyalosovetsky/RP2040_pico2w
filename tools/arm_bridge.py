@@ -154,7 +154,8 @@ class Link(threading.Thread):
                         if now - last_poll >= self.poll:
                             p.write(b"?")
                             last_poll = now
-                        if self.pending and now - self.pending[1] > 15:
+                        # $H answers when the cycle is over: J1 alone may need a full turn at 10 deg/s
+                        if self.pending and now - self.pending[1] > (180 if self.pending[0].upper().startswith("$H") else 15):
                             with self.lock:
                                 self.console.append(f"{self.pending[0]}  ->  no answer")
                             self.pending = None
