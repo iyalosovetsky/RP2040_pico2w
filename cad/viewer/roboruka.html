@@ -145,7 +145,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
         <button id="lvsync" title="Виставте повзунками позу, в якій зараз стоїть справжня рука, і натисніть: далі модель іде за рукою">Прив'язати позу</button>
         <button id="lvctl" disabled title="Повзунки J1–J4 рухають справжню руку">Керувати</button>
         <button id="lvstop">Стоп</button>
-        <button id="lvunlock" title="Зняти тривогу: $X">$X</button>
+        <button id="lvunlock" title="Зняти тривогу: скидання (Ctrl-X) і $X. Після спрацювання кінцевика — від'їхати назад і $H">$X</button>
       </div>
       <div class="row" role="group" aria-label="Швидкість руху">
         <button data-lvf="5">5°/с</button><button data-lvf="10" class="on">10°/с</button><button data-lvf="20">20°/с</button>
@@ -1077,7 +1077,11 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
   });
   el('lvctl').addEventListener('click', () => { live.ctl = !live.ctl && !!live.off; if (!live.ctl) { post('/api/jogcancel'); liveClear(); } liveUI(); });
   el('lvstop').addEventListener('click', () => { post('/api/jogcancel'); liveClear(); });
-  el('lvunlock').addEventListener('click', () => post('/api/gcode', '$X'));
+  // a limit switch alarm wants a reset (Ctrl-X) before $X is accepted
+  el('lvunlock').addEventListener('click', () => {
+    if (live.was === 'Alarm') post('/api/reset').then(() => setTimeout(() => post('/api/gcode', '$X'), 1200));
+    else post('/api/gcode', '$X');
+  });
   el('lvopen').addEventListener('click', () => post('/api/gcode', 'M102'));
   el('lvclose').addEventListener('click', () => post('/api/gcode', 'M103'));
   el('lvhome').addEventListener('click', () => post('/api/gcode', '$H'));
