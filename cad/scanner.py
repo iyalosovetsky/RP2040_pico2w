@@ -80,7 +80,10 @@ FRONT_CUT = (20.0, 63.0)                 # nothing in front of x = 20 under z = 
 # ---- the new part of the mount ----
 PL_T = 5.0                               # plate over the cup, as on the rig
 PL_X = (0.0, 44.0)                       # = the fork's bridge; the rig's plate came 6 further forward and was 60 wide
-M3_CLEAR, M3_HEAD_D, M3_HEAD_H = 3.4, 6.0, 3.2   # head recess 6.0: a 5.5 head just fits between the pocket's ends
+M3_CLEAR, M3_HEAD_D, M3_HEAD_H = 3.4, 6.5, 3.2
+SCR_IN = 3.0                             # the fork screws stand this far in from the pocket's two ends: 24 + 2 x 3 = its 30.
+                                         # The 6.5 head recesses so run 0.25 out of the roof's front edge and into the back
+                                         # wall's top. (At 6.0 they only touched the front face: 14 open edges in the STL.)
 M3_LEN = 10.0
 
 # ---- where it sits on the fork ----
@@ -92,7 +95,7 @@ INS_DEPTH = fad.getObject("FK_Insert0").Shape.BoundBox.ZMax + fp.fk_drop.Value
 BR_Z = -fp.fk_drop.Value                 # the bridge's under face
 # The four fork screws have to come up inside the cup's pocket, 30 long: 24 between them and a head at each
 # end. That fixes the axis: it ends up in line with the front of the fork.
-A_X = INS_X[0] + (POCKET_X1 - M3_HEAD_D / 2)       # rear screws at x_u = 34, front ones at x_u = 10
+A_X = INS_X[0] + (POCKET_X1 - SCR_IN)              # rear screws at x_u = 34, front ones at x_u = 10
 A_Z = BR_Z - PL_T - (CUP_Z[1] - AX_Z)
 POSE = 60.0                              # tilt the model is saved at
 TILT_LIM = (-10.0, 110.0)                # the tilt to use: 5 deg inside what the mount and the servo's case leave free
@@ -223,6 +226,8 @@ def export(shape, stem, rot):
     m.addFacets(s.tessellate(0.05))
     m.write(os.path.join(here, stem + ".stl"))
     doc.removeObject(stem)
+    print(f"{stem}.stl: {m.CountFacets} facets, closed {m.isSolid()}, self-intersecting {m.hasSelfIntersections()}, "
+          f"volume {m.Volume / 1000:.2f} cm3 (the solid: {shape.Volume / 1000:.2f})")
 
 
 export(mount_u, "scan_mount", (V(1, 0, 0), 180))     # the plate on the bed, the cup's walls up: no support
@@ -268,7 +273,7 @@ print(f"tilt free of the mount, the servo, the fork and its screws: {min(free)}.
       ("" if free == list(range(min(free), max(free) + 1, 5)) else f" (blocked inside: {sorted(set(range(min(free), max(free) + 1, 5)) - set(free))})"))
 if rub:
     w = max(rub, key=lambda k: rub[k][0])
-    print(f"the case's short lower corner over the clasp, {min(rub)}..{max(rub)} deg: a square-cornered case {SV_NOSE} from the axis "
+    print(f"the case's lower corners over the clasp, at {sorted(rub)} deg: a square-cornered case {SV_NOSE} from the axis "
           f"cuts up to {rub[w][0]:.1f} mm3 (at {w} deg), one with 2 mm corners {max(v for _, v in rub.values()):.1f} mm3")
 
 # loads
