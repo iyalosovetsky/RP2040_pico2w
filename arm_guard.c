@@ -50,17 +50,25 @@
        and that normal moves don't.
   SG_RESULT changes with motor current and speed: redo this after changing $14x or the feed rates.
 
-  Two more checks live here because they guard the same arm; both need the joints homed on the
-  limit switches (cad/limits.py, defaults in CMakeLists.txt):
+  Three more checks live here because they guard the same arm (limit switches: cad/limits.py, defaults
+  in CMakeLists.txt):
 
   - Angle between the links. The parallelogram only allows 30..140 deg between upper arm and forearm
     (180 + J3 - J2), and no per-joint limit can express that: each joint may be inside its own range
     while the forearm folds into the upper arm. With $459 on (default) and J2 and J3 homed, a target
     outside that range is refused the same way a soft limit violation is ($20 must be on for grbl to
     ask). Joint angle = machine position + the angle of the joint's home trip point.
-  - Homing with a switch already pressed is refused. A switch trips at both ends of a joint's travel,
-    so a joint that starts on its switch could be at either end, and grbl would take it for home and
-    back off - further out if it was the other end. Jog the joint off the switch first.
+  - Which end a pressed switch is at. A switch trips at both ends of a joint's travel and cannot tell them
+    apart, but the joint was moving one way when it got pressed: that direction is remembered until the
+    switch lets go. grbl's hard limit ($21) stops the joint on the click and raises alarm 1; after $X the
+    input is already active, so nothing in grbl would stop a second move the same way. Here it does: a
+    joint that moves further onto its pressed switch is stopped with alarm 1 within two polls (80 ms),
+    homed or not, $21 on or off. Backing off is always allowed. Not during homing, which runs onto the
+    switches on purpose.
+  - Homing with a switch already pressed is refused unless that joint is known to be at its home end
+    (it ran onto the switch in the homing direction): from the other end, or with a switch that was
+    already pressed at power-up, grbl would take it for home and back off - further out if it was the
+    far end. Jog the joint off the switch first.
 
   $-settings:
     $457 - axis mask, joints that raise the alarm (default 0: report only).
@@ -112,6 +120,8 @@
 #define ARM_LINK_MIN_DEG 30.0f
 #define ARM_LINK_MAX_DEG 140.0f
 #define ARM_LINK_AXES (Y_AXIS_BIT|Z_AXIS_BIT)
+#define ARM_SWITCH_AXES (X_AXIS_BIT|Y_AXIS_BIT|Z_AXIS_BIT) // J4 has no switch
+#define ARM_SWITCH_SLACK 12             // steps (0.05 deg) a joint may go on onto its pressed switch before it is stopped
 #define SG_NONE 0xFFFF
 #define SG_POISON 0xFFFFFFFF
 
@@ -135,6 +145,7 @@ static home_machine_ptr home_machine;
 static nvs_address_t nvs_address;
 static const tmchal_t *tmc[N_AXIS] = {0};
 static uint16_t sg_min[N_AXIS];
+static int8_t switch_end[N_AXIS] = {0}; // +1/-1: the way the joint was going when its switch got pressed, 0: released or not known
 static on_realtime_report_ptr on_realtime_report;
 static on_report_options_ptr on_report_options;
 
@@ -192,14 +203,33 @@ static void trip (uint_fast8_t axis, uint16_t sg)
     }
 }
 
+// A joint is being driven further onto a switch that is already pressed: stop it the way a hard limit does.
+static void overrun (uint_fast8_t axis)
+{
+    char msg[80];
+
+    strcpy(msg, "Arm guard: ");
+    strcat(msg, axis_letter[axis]);
+    strcat(msg, switch_end[axis] > 0 ? " driven further onto its limit switch - move it towards -"
+                                     : " driven further onto its limit switch - move it towards +");
+    report_message(msg, Message_Warning);
+
+    mc_reset();
+    system_set_exec_alarm(Alarm_HardLimit);
+}
+
 static void guard_poll (void *data)
 {
     static uint32_t last_ms = 0;
     static int32_t last_pos[N_AXIS] = {0};
+    static int8_t last_dir[N_AXIS] = {0};
+    static int32_t onto[N_AXIS] = {0};
+    static axes_signals_t was_pressed = {0};
     static uint8_t fast[N_AXIS] = {0}, low[N_AXIS] = {0}, backoff[N_AXIS] = {0};
 
     uint32_t now = hal.get_elapsed_ticks(), dt = now - last_ms;
     uint_fast8_t idx = N_AXIS;
+    axes_signals_t pressed = limit_signals_merge(hal.limits.get_state());
 
     task_add_delayed(guard_poll, NULL, ARM_GUARD_POLL_MS);
 
@@ -207,6 +237,7 @@ static void guard_poll (void *data)
         return;
 
     last_ms = now;
+    pressed.mask &= ARM_SWITCH_AXES;
 
     do {
         uint16_t sg, level;
@@ -214,6 +245,24 @@ static void guard_poll (void *data)
         float speed = fabsf((float)delta) * 60000.0f / (settings.axis[idx].steps_per_mm * (float)dt); // deg/min
 
         last_pos[idx] = pos;
+
+        // Limit switch: remember which way the joint ran onto it, stop a move that goes on that way.
+        if(bit_istrue(pressed.mask, bit(idx))) {
+            if(bit_isfalse(was_pressed.mask, bit(idx))) {
+                switch_end[idx] = delta ? (delta > 0 ? 1 : -1) : last_dir[idx];
+                onto[idx] = 0;
+            } else if(delta * switch_end[idx] < 0)
+                onto[idx] = 0;                              // backing off
+            else if((onto[idx] += delta * switch_end[idx]) > ARM_SWITCH_SLACK) {
+                onto[idx] = 0;
+                if(!(state_get() & (STATE_HOMING|STATE_ALARM|STATE_ESTOP)))
+                    overrun(idx);
+            }
+        } else
+            switch_end[idx] = 0;
+
+        if(delta)
+            last_dir[idx] = delta > 0 ? 1 : -1;
 
         if(backoff[idx]) {
             backoff[idx]--;
@@ -250,6 +299,8 @@ static void guard_poll (void *data)
             low[idx] = 0;
 
     } while(idx);
+
+    was_pressed = pressed;
 }
 
 // target is in machine coordinates: degrees below each joint's home trip point
@@ -271,13 +322,20 @@ static bool checkTravelLimits (float *target, axes_signals_t axes, bool is_carte
 static bool homeMachine (axes_signals_t cycle, axes_signals_t auto_square)
 {
     axes_signals_t pressed = limit_signals_merge(hal.limits.get_state());
+    uint_fast8_t idx;
 
-    if((pressed.mask &= cycle.mask)) {
+    // a joint that ran onto its switch in the homing direction is at its home end: grbl backs it off and locates it
+    pressed.mask &= cycle.mask;
+    for(idx = 0; idx < N_AXIS; idx++) {
+        if(switch_end[idx] == (bit_istrue(settings.homing.dir_mask.value, bit(idx)) ? -1 : 1))
+            pressed.mask &= ~bit(idx);
+    }
 
-        char msg[80];
-        uint_fast8_t idx;
+    if(pressed.mask) {
 
-        strcpy(msg, "Arm guard: limit switch already pressed on");
+        char msg[100];
+
+        strcpy(msg, "Arm guard: limit switch pressed, not known to be the home end, on");
         for(idx = 0; idx < N_AXIS; idx++) {
             if(bit_istrue(pressed.mask, bit(idx))) {
                 strcat(msg, " ");

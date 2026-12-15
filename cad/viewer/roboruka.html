@@ -152,7 +152,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
       </div>
       <div class="row" role="group" aria-label="Захват і хомінг">
         <button id="lvopen" title="M102">Захват: відкрити</button><button id="lvclose" title="M103">закрити</button>
-        <button id="lvhome" title="Хомінг прошивки: $H. Працює, коли ввімкнено $22">$H</button>
+        <button id="lvhome" title="Хомінг: J2 і J3 разом угору-назад до кінцевиків, потім J1 до +. Після нього діють межі ходу">$H</button>
       </div>
       <div class="kv"><span>Навантаження SG</span><span id="lvsg">—</span></div>
       <code class="g" id="lvmsg"></code>
@@ -165,11 +165,11 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
         <button id="homing">Хомінг</button>
       </div>
       <div class="ax"><b>J1</b><label for="j1">Основа, поворот</label><output id="o1"></output>
-        <input type="range" id="j1" min="-170" max="170" step="1" value="20"></div>
+        <input type="range" id="j1" min="-169" max="165" step="1" value="20"></div>
       <div class="ax"><b>J2</b><label for="j2">Плече, кут до горизонту</label><output id="o2"></output>
         <input type="range" id="j2" min="38" max="150" step="1" value="78"></div>
       <div class="ax"><b>J3</b><label for="j3">Передпліччя, кут до горизонту</label><output id="o3"></output>
-        <input type="range" id="j3" min="-70" max="29" step="1" value="-30"></div>
+        <input type="range" id="j3" min="-69" max="34" step="1" value="-30"></div>
       <div class="ax"><b>J4</b><label for="j4" id="j4l">Обертання інструмента</label><output id="o4"></output>
         <input type="range" id="j4" min="-180" max="180" step="1" value="0"></div>
       <div class="ax" id="rowg"><b>S</b><label for="jg" id="jgl">Захват ST3215, розкриття</label><output id="og"></output>
@@ -549,7 +549,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
 
   function clampJ3() {
     // angle between the links = 180 + (J3 - J2), kept within 30..140 deg
-    const lo = Math.max(-70, st.j2 - 150), hi = Math.min(29, st.j2 - 40);
+    const lo = Math.max(-69, st.j2 - 150), hi = Math.min(34, st.j2 - 40);
     st.j3 = Math.min(hi, Math.max(lo, st.j3));
   }
 
@@ -630,7 +630,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
       el(o).textContent = v.toFixed(2) + ' Н·м';
     });
     const sEl = el('state');
-    const atLimit = st.j3 <= Math.max(-70, st.j2 - 150) + 0.5 || st.j3 >= Math.min(29, st.j2 - 40) - 0.5;
+    const atLimit = st.j3 <= Math.max(-69, st.j2 - 150) + 0.5 || st.j3 >= Math.min(34, st.j2 - 40) - 0.5;
     if (h < 5) { sEl.textContent = 'Інструмент нижче столу'; sEl.style.color = 'var(--bad)'; }
     else if (atLimit) { sEl.textContent = 'Межа: кут між ланками 30…140°'; sEl.style.color = 'var(--warn)'; }
     else { sEl.textContent = 'OK'; sEl.style.color = 'var(--ok)'; }
@@ -948,7 +948,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
   const API = new URLSearchParams(location.search).get('bridge') ?? (location.protocol.startsWith('http') ? '' : null);
   const LJ = ['j1', 'j2', 'j3', 'j4'], LAX = { j1: 'X', j2: 'Y', j3: 'Z', j4: 'A' };
   const tg = { j1: 0, j2: 0, j3: 0, j4: 0 };     // the target pose while a move is being set up or made
-  const TRIP_HI = { j1: 171, j2: 153.9, j3: 32 };   // cad/endstop_dims.py *_LIM[1]: where $H leaves machine zero
+  const TRIP_HI = { j1: 171.65, j2: 156.1, j3: 40.4 };   // cad/endstop_dims.py *_REAL[1], measured on the arm: where $H leaves machine zero
   const lvShown = {};                               // what each slider last showed of the arm
   // the target pose, see-through: a copy of everything that turns with the turret
   let ghost = null;
@@ -1025,7 +1025,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
     79: 'аварійний стоп або критична подія: зніміть E-stop, потім скидання (Ctrl-X) і $X',
   };
   const ALM = {
-    1: 'спрацював кінцевик під час руху, позицію втрачено: $X і хомінг', 2: "ціль за м'якою межею або кут між ланками поза 30…140°",
+    1: "спрацював кінцевик або суглоб їхав далі в натиснутий кінцевик: $X, від'їхати назад, потім $H", 2: "ціль за м'якою межею або кут між ланками поза 30…140°",
     3: 'скидання під час руху, позицію могло бути втрачено', 6: 'хомінг перервано скиданням',
     8: 'хомінг: кінцевик не відпустив після від\'їзду', 9: 'хомінг: кінцевик не знайдено в межах ходу',
     10: 'аварійний стоп', 11: 'потрібен хомінг ($H)', 12: "кінцевик натиснутий: $X і від'їхати джогом",

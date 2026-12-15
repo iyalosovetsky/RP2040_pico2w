@@ -53,9 +53,9 @@ import endstop_dims as ES  # noqa: E402  (limit switch trip points, shared with 
 # Joint limits: what the firmware's soft limits leave between the limit switches (the CAD is
 # interference-checked a little beyond that: cad/forearm.py, cad/tools.py).
 LIMITS = {
-    "X": ES.working_range(ES.J1_LIM),
-    "Y": ES.working_range(ES.J2_LIM),
-    "Z": ES.working_range(ES.J3_LIM),
+    "X": ES.working_range(ES.J1_REAL),
+    "Y": ES.working_range(ES.J2_REAL),
+    "Z": ES.working_range(ES.J3_REAL),
     "A_z": (-180.0, 180.0),
     "A_y": (-60.0, 130.0),
 }
@@ -273,7 +273,7 @@ def main():
                 stream(args.port, fh.readlines())
         elif args.cmd == "offsets":
             # machine zero of a homed joint is its + trip point, so work = machine + that angle
-            line = "G10 L2 P1 " + " ".join(f"{ax}{-lim[1]:g}" for ax, lim in (("X", ES.J1_LIM), ("Y", ES.J2_LIM), ("Z", ES.J3_LIM)))
+            line = "G10 L2 P1 " + " ".join(f"{ax}{-lim[1]:g}" for ax, lim in (("X", ES.J1_REAL), ("Y", ES.J2_REAL), ("Z", ES.J3_REAL)))
             print(line)
             if args.port:
                 stream(args.port, [line])

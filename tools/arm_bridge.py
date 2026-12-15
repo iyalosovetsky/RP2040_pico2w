@@ -178,7 +178,8 @@ class Link(threading.Thread):
 
 class Sim(threading.Thread):
     """A board that is not there: the same calls as Link, joints that move in memory at the jog's feed rate."""
-    TRIP = ((-171.0, 171.0), (36.0, 153.9), (-71.5, 32.0))      # cad/endstop_dims.py
+    TRIP = ((-171.65, 171.65), (35.0, 156.1), (-71.2, 40.4))    # cad/endstop_dims.py *_REAL
+    PULLOFF = 6.0                                                # ... PULLOFF
 
     def __init__(self):
         super().__init__(daemon=True)
@@ -246,8 +247,8 @@ class Sim(threading.Thread):
                         self.mpos[i] += d
                     if not left:
                         for i in axes:
-                            self.j[i] -= 3.0                      # the pull-off; machine zero is the trip point
-                            self.mpos[i] = -3.0
+                            self.j[i] -= self.PULLOFF             # the pull-off; machine zero is the trip point
+                            self.mpos[i] = -self.PULLOFF
                         self.home = self.home[1:] if self.home else None
                         if not self.home:
                             self.home, self.status = None, "Idle"

@@ -141,8 +141,8 @@ if(ROBOT_ARM)
     target_compile_definitions(grblHAL PUBLIC N_AXIS=4) # A uses the E0 driver, freed by dropping the rotary table.
     target_compile_definitions(grblHAL PUBLIC DEFAULT_DIR_SIGNALS_INVERT_MASK=0) # Set per joint with $3 once wired.
     # Limit switches: COM + NO to GND on X/Y/Z-STOP. The board pulls the inputs up and the driver reads a high input as
-    # triggered, so NO switches need their axes inverted ($5). A (J4) has no switch: its empty input reads as triggered.
-    target_compile_definitions(grblHAL PUBLIC DEFAULT_LIMIT_SIGNALS_INVERT_MASK=7)
+    # triggered, so NO switches need their axes inverted ($5). A (J4) has no switch: its empty input is inverted too, so it reads released.
+    target_compile_definitions(grblHAL PUBLIC DEFAULT_LIMIT_SIGNALS_INVERT_MASK=15)
     # 17HS15-1684S-PG27: 1.8 deg motor, 26+103/121:1 planetary gearbox, 16 microsteps (TMC2209 MRES)
     # -> 200 * 16 * 26.8512 / 360 = 238.678 steps per output degree.
     foreach(ax X Y Z A)
@@ -158,16 +158,25 @@ if(ROBOT_ARM)
         target_compile_definitions(grblHAL PUBLIC TMC_${ax}_HOLD_CURRENT_PCT=60)     # holding torque against gravity
     endforeach()
     # Homing on the limit switches (cad/endstop_dims.py has the numbers these are copied from, cad/limits.py
-    # the hardware). One switch per joint trips at both ends of its travel: J1 +-171, J2 36.0/153.9,
-    # J3 -71.5/32.0 deg. J2 and J3 home together, towards + (arm up and back, away from the table): at the
+    # the hardware). One switch per joint trips at both ends of its travel; as measured on the arm
+    # (endstop_dims.py *_REAL, 2026-12-15): J1 +-171.65, J2 35.0/156.1, J3 -71.2/40.4 deg. J2 and J3 home together, towards + (arm up and back, away from the table): at the
     # same rate the angle between the links doesn't change until one of them is home, and from there it
     # only moves towards its value at the home pose - no folding or over-stretching on the way, whatever
-    # the starting pose. J1 after them. Machine zero is the + trip point, the working range ends 3 deg
-    # (pull-off) short of it and 1.5 deg short of the other trip point: travel = span + 3 - 1.5.
-    # Homing and the limits themselves stay off until the switches are fitted: $21=5, $22=7, $20=1 (README).
-    target_compile_definitions(grblHAL PUBLIC DEFAULT_X_MAX_TRAVEL=343.5f)
-    target_compile_definitions(grblHAL PUBLIC DEFAULT_Y_MAX_TRAVEL=119.4f)
-    target_compile_definitions(grblHAL PUBLIC DEFAULT_Z_MAX_TRAVEL=105.0f)
+    # the starting pose. J1 after them. Machine zero is the + trip point, the working range ends 6 deg
+    # (pull-off: the switches let go up to 4.5 deg back from their click) short of it and 2 deg short of the
+    # other trip point: travel = span + 6 - 2.
+    target_compile_definitions(grblHAL PUBLIC DEFAULT_X_MAX_TRAVEL=347.3f)
+    target_compile_definitions(grblHAL PUBLIC DEFAULT_Y_MAX_TRAVEL=125.1f)
+    target_compile_definitions(grblHAL PUBLIC DEFAULT_Z_MAX_TRAVEL=115.6f)
+    # arm_guard.c: the joint angles at the home trip points (J2_REAL[1], J3_REAL[1]) for the link angle check
+    target_compile_definitions(grblHAL PUBLIC ARM_J2_HOME_DEG=156.1f)
+    target_compile_definitions(grblHAL PUBLIC ARM_J3_HOME_DEG=40.4f)
+    # $22=5: homing on, required after power-up; no single-axis homing (J2 and J3 must go together).
+    # $21=5: hard limits, J4 left out. $20=1: soft limits.
+    target_compile_definitions(grblHAL PUBLIC DEFAULT_HOMING_ENABLE=1)
+    target_compile_definitions(grblHAL PUBLIC DEFAULT_HOMING_INIT_LOCK=1)
+    target_compile_definitions(grblHAL PUBLIC DEFAULT_HARD_LIMIT_ENABLE=1)
+    target_compile_definitions(grblHAL PUBLIC DEFAULT_SOFT_LIMIT_ENABLE=1)
     target_compile_definitions(grblHAL PUBLIC DEFAULT_A_MAX_TRAVEL=360.0f)       # J4 has no switch
     target_compile_definitions(grblHAL PUBLIC DEFAULT_HOMING_DIR_MASK=0)         # all towards +
     target_compile_definitions(grblHAL PUBLIC DEFAULT_HOMING_CYCLE_0=6)          # $44: J2 + J3 together
@@ -175,7 +184,7 @@ if(ROBOT_ARM)
     target_compile_definitions(grblHAL PUBLIC DEFAULT_HOMING_CYCLE_2=0)
     target_compile_definitions(grblHAL PUBLIC DEFAULT_HOMING_SEEK_RATE=600.0f)   # deg/min, the same for every joint
     target_compile_definitions(grblHAL PUBLIC DEFAULT_HOMING_FEED_RATE=60.0f)
-    target_compile_definitions(grblHAL PUBLIC DEFAULT_HOMING_PULLOFF=3.0f)       # deg: the lever needs ~2 to let go
+    target_compile_definitions(grblHAL PUBLIC DEFAULT_HOMING_PULLOFF=6.0f)       # deg: the J2 switch needs 4.5 to let go
     target_compile_definitions(grblHAL PUBLIC DEFAULT_HARD_LIMITS_DISABLE_FOR_ROTARY=1) # A (J4): nothing on E0-STOP
     # StallGuard4 (arm_guard.c) only works in StealthChop.
     target_compile_definitions(grblHAL PUBLIC TMC_STEALTHCHOP=1)

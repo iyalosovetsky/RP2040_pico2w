@@ -46,7 +46,14 @@ ADJ = 1.5                              # the slots: this much either way across 
 # still only just clicked it (8 deg late, on the flat instead of on the bevel) - the user's switch clicks about
 # 2 mm lower than OP_TOP. So these two slide further towards the cam than away from it.
 ADJ_OUT, ADJ_IN = 1.5, 4.0
-M2_NUT_AF, M2_NUT_T = 4.0, 1.6
+M2_NUT_AF, M2_NUT_T = 4.0, 1.6         # J1's riser (printed, left as it is)
+# J2/J3 seats on the bracket: the user has no M2 nuts and fits the switches with M2.5 (2026-12-15), so the
+# tracks in the bracket's floor are for M2.5 nuts: 5.0 across flats, 2.0 thick, screws M2.5x12.
+PLATE_NUT_AF, PLATE_NUT_T = 5.0, 2.0
+PLATE_NUT_FLOOR = 0.4                  # two layers under the nut, over the turret plate
+PLATE_NUT_ROOF = PLATE_NUT_FLOOR + PLATE_NUT_T + 0.4   # the roof the screw pulls the nut up against
+PLATE_NUT_BAY = 6.2                    # open bay in front of a seat: a nut goes in corner first (5.8 across corners)
+PLATE_SLOT_W = 2.9                     # screw slot for M2.5
 M2_LEN = 12.0                          # M2x12: 6.4 of switch + 4.0 of plastic + the nut
 
 
@@ -129,8 +136,16 @@ J1_FLAG_W = J1_FLAG_FLAT + 2 * J1_RAMP_L
 # ---- homing (firmware defaults in CMakeLists.txt and arm_guard.c are copied from these) ----
 # J2 and J3 home together towards their HIGH trip points (arm up and back, away from the table),
 # J1 towards +. Machine zero of a joint is its high trip point, so joint angle = machine + *_LIM[1].
-PULLOFF = 3.0      # $27: backs off the switch by this after homing; also kept clear of it by the soft limits
-MARGIN = 1.5       # the working range stops this far short of the far trip point
+# What the firmware, tools/arm_ik.py and the viewer's live mode go by are the clicks MEASURED ON THE ARM
+# (2026-12-15, laser level: J2 vertical = 90, J3 horizontal = 0), not the *_LIM the cams are cut to:
+J1_REAL = (-171.65, 171.65)   # 343.3 between the clicks, taken as symmetric about the middle
+J2_REAL = (35.0, 156.1)       # low: 33.8 after a long run down, 35.0 after a short one (2.5 deg of play near vertical)
+J3_REAL = (-71.2, 40.4)       # high: the cam only clicks the switch on its flat, 8 deg late - comes back towards 32
+                              # once the switch is slid to the cam on the reprinted bracket. MEASURE AGAIN THEN.
+# The switches let go 3.4 (J1), 4.5 (J2), 2.5 (J3) deg back from where they click, and grbl's homing fails
+# (alarm 8) if a switch is still pressed after the pull-off.
+PULLOFF = 6.0      # $27: backs off the switch by this after homing; also kept clear of it by the soft limits
+MARGIN = 2.0       # the working range stops this far short of the far trip point
 
 
 def working_range(lim):
@@ -165,5 +180,5 @@ if __name__ == "__main__":
     print("J2 cams (arm frame):", [round(a % 360, 1) for a in J2_CAMS])
     print("J3 cams (crank frame):", [round(a % 360, 1) for a in J3_CAMS])
     print("J1: lever face", J1_EDGE, "flag flat", round(J1_FLAG_FLAT, 2), "width", round(J1_FLAG_W, 2))
-    for n, lim in (("J1", J1_LIM), ("J2", J2_LIM), ("J3", J3_LIM)):
+    for n, lim in (("J1", J1_REAL), ("J2", J2_REAL), ("J3", J3_REAL)):
         print(n, "trips", lim, "working range", working_range(lim), "max travel", max_travel(lim))
