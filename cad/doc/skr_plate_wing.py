@@ -11,7 +11,7 @@ def rect(y0, y1, z0, z1, **k):
 rect(-64, 80, 0, 5, fc="#c9c4b8", ec="#8a857a", lw=1)
 ax.text(X(44), 2.5, "фланець основи", fontsize=8, va="center", ha="left", color="#555", zorder=9)
 # plate outline
-pl = [(-25,24),(-25,80),(45,80),(45,93),(59,93),(59,80),(106,80),(106,7),(50,7),(50,24)]
+pl = [(-25,24),(-25,94),(59,94),(59,80),(106,80),(106,7),(50,7),(50,24)]
 ax.add_patch(Polygon([(X(y), z) for y, z in pl], closed=True, fc="#dfe6ee", ec="#3a6ea5", lw=2, zorder=1))
 ax.text(X(106), 5.8, "пластина skr_plate з новим лівим крилом", fontsize=9, color="#3a6ea5", ha="left", va="top")
 # SKR Pico
@@ -48,20 +48,28 @@ for y, z in ((47.25, 86.5), (56.75, 86.5)):
 for y in (52, -19):
     for dz in (-2.5, 2.5):
         rect(y - 2, y + 2, 28.5 + dz - .9, 28.5 + dz + .9, fc="w", ec="#3a6ea5", lw=.8, zorder=5)
-ax.text(X(52), 97, "вушко: стяжка\nджгута з башти", fontsize=8.5, ha="center", va="bottom", color="#3a6ea5")
+ax.text(X(56), 97, "стяжка джгута\nз башти", fontsize=8.5, ha="center", va="bottom", color="#3a6ea5")
+for y in (36.5, 22.9, 9.7, -3.4, -18.0):
+    rect(y - 2, y + 2, 81.1, 82.9, fc="w", ec="#3a6ea5", lw=.8, zorder=5)
+    ax.plot([X(y), X(y)], [82, 95.2], color="#111", lw=2.6, zorder=7, solid_capstyle="butt")
+ax.text(X(4), 97, "рейка за роз'ємами моторів: стяжка біля кожного", fontsize=8.5, ha="center", va="bottom", color="#3a6ea5")
 def wire(pts, c, ls="-", lab=None, lw=2.2):
     ax.plot([X(p[0]) for p in pts], [p[1] for p in pts], color=c, ls=ls, lw=lw, zorder=6, solid_capstyle="round", label=lab)
 wire([(93, 21), (86, 24), (83, 34), (83, 40.5), (83, 47)], "#d62728", lab="12 В: гніздо → клема плати серви (через вікно)")
 wire([(93, 21), (84, 10), (70, 9.5), (52, 14), (52, 28.5), (20, 26), (-19, 28.5), (-30, 22), (-40, 26)], "#d62728", "--", "12 В: гніздо → POWER, за пластиною, дві стяжки")
-wire([(64, 20), (56, 40), (54, 80), (52, 90), (40, 97), (30, 92), (30, 84)], "#1f77b4", "--", "столик: GX16 → роз'єм E0 (замість мотора J4)")
+wire([(64, 20), (56, 40), (54, 80), (52, 87.5), (40, 87.5), (33, 87.5), (33, 84)], "#1f77b4", "--", "столик: GX16 → роз'єм E0 (замість мотора J4)")
 wire([(73, 79), (73, 84), (60, 84), (48, 70), (46, 65)], "#2ca02c", lab="RX адаптера → IO1")
 wire([(69, 79), (69, 82.5), (60.5, 82.5), (60.5, 40), (47, 17), (0, 17), (0, 28)], "#ff7f0e", lab="TX адаптера → RGB (GPIO24), + GND")
 wire([(94, 80), (94, 92), (60, 99), (52, 104)], "#9467bd", lab="кабель серви → у джгут і вгору по руці")
+wire([(52, 104), (50, 91), (44, 89.5), (-10, 89.5), (-10, 85)], "#7f7f7f", lab="дроти моторів J2, J3, J4: від джгута вздовж рейки")
+for y in (3.2, 29.5):
+    wire([(y, 89.5), (y, 85)], "#7f7f7f")
+wire([(-34, 22), (-34, 86), (-25, 91.5), (16.3, 91.5), (16.3, 85)], "#8c564b", lab="дріт мотора J1: знизу за правим краєм плати")
 ax.annotate("", xy=(X(52), 112), xytext=(X(52), 104), arrowprops=dict(arrowstyle="->", color="#9467bd", lw=2))
-ax.set_xlim(X(132), X(-64)); ax.set_ylim(-22, 116); ax.set_aspect("equal")
+ax.set_xlim(X(132), X(-64)); ax.set_ylim(-30, 118); ax.set_aspect("equal")
 ax.set_title("Плати на задній стінці основи, вигляд ззаду (мм)", fontsize=12)
 ax.set_xlabel("ліворуч — бік послідовного порту                                   праворуч — USB і живлення")
-ax.legend(loc="lower right", bbox_to_anchor=(1.0, 0.08), fontsize=8, framealpha=.95)
+ax.legend(loc="lower right", bbox_to_anchor=(1.0, 0.02), fontsize=8, framealpha=.95)
 ax.set_xticks([]); ax.set_yticks([])
 ax.plot([X(-60), X(-40)], [108, 108], color="k", lw=2); ax.text(X(-50), 109.5, "20 мм", fontsize=8, ha="center")
 fig.tight_layout()

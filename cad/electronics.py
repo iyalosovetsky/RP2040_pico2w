@@ -38,6 +38,10 @@ at the base (the picture is cad/doc/skr_plate_wing.png):
   - a tab over the gap between the boards with a slot pair for a zip tie: the bundle that comes down from the
     turret (cable_dims.py) is tied there, so the half loop pulls on the tab and not on the plugs; the servo's
     lead joins the bundle at the same tie.
+  - a rail behind the motor plugs, the plate carried on up to the tab's height: the motor leads are bent back
+    over their plugs and lie along it, a zip tie beside every plug (a slot just over the PCB's edge, a notch
+    in the rail's top). The J2, J3 and J4 leads come along it from the tab; J1's comes up from the table
+    behind the board's right end. Left alone the leads stand up over the plugs into the turret's way.
 The table's plug goes in from behind the arm. Everything stays under z 98, below the turret and its motors.
 
 Fitting:
@@ -50,6 +54,8 @@ Fitting:
   5. Boards on the standoffs - the SKR Pico with its motor plugs up, USB-C to the right seen from behind, the
      adapter with its servo ports up: 4x M2.5x8 each, straight into the 2.2 holes (self-tapping in PETG;
      don't over-tighten).
+  6. Motor plugs in, each lead bent back over its plug onto the rail and tied; the bundle from the turret tied
+     to the tab with no more slack than the half turn of J1 needs.
 """
 
 import math
@@ -132,7 +138,17 @@ JK_SIDE_W = (3.7, 6.6)                 # side windows, from the middle line: the
 JK_SIDE_U = (8.7, 13.3)                # ... and behind the mouth
 # cable anchor: a tab over the gap between the two boards; the bundle that comes down from the turret is tied
 # to it, so the half loop pulls on the tab and not on the plugs
-TAB_Y, TAB_Z1 = (45.0, 59.0), PCB_Z1 + 13.0
+TAB_Y, TAB_Z1 = (45.0, 59.0), PCB_Z1 + 14.0
+# motor lead rail: the plate goes on up behind the motor plugs, as far as the tab. The plugs go in from above and
+# the leads left on their own stand up in an arc into the turret's way (the user's photo of the built arm,
+# 2026-12-15). Each lead is bent back over its plug and laid along the rail, in the 5 mm between the rail and
+# the plugs, and a zip tie beside every plug holds what has gathered there: through a slot just over the PCB's
+# edge and over the rail's top, in a notch. The rail's top is 3.5 under the J1 flag, which sweeps over it.
+RAIL_Z1 = TAB_Z1
+MOTOR_U = {"E0": 13.0, "X": 26.2, "Y": 39.3, "Z": 52.5}          # plug middles from the Pi-header edge (pinout)
+RAIL_TIES = [B_L / 2 - u for u in (6.0, 19.6, 32.8, 45.9, 60.5)]   # between the plugs and past the outer two
+RAIL_SLOT_Z = PCB_Z1 + 2.0
+RAIL_NOTCH = 1.2
 TIE_W, TIE_L = 1.8, 4.0                # slot for a small zip tie
 
 
@@ -196,7 +212,7 @@ plate = plate.fuse(stand)
 xp0, xp1 = -PAD_X - PL_T, -PAD_X
 wing = box(xp0, xp1, PY1 - 0.01, WING_Y1, PCB_Z0, PCB_Z1)
 wing = wing.fuse([box(xp0, xp1, WING_LOW_Y0, WING_Y1, WING_Z0, PCB_Z0 + 0.01),
-                  box(xp0, xp1, TAB_Y[0], TAB_Y[1], PCB_Z1 - 0.01, TAB_Z1)])
+                  box(xp0, xp1, PY0, TAB_Y[1], PCB_Z1 - 0.01, RAIL_Z1)])
 A_HOLES = [(A_Y0 + A_L / 2 + sy * A_HX / 2, A_Z0 + A_W / 2 + sz * A_HZ / 2) for sy in (1, -1) for sz in (1, -1)]
 wing = wing.fuse([cyl_x(A_ST_R, -PCB_X, xp0 + 0.01, y, z) for y, z in A_HOLES])
 # the 12 V jack's cradle
@@ -238,6 +254,9 @@ TIES = [((TAB_Y[0] + TAB_Y[1]) / 2, PCB_Z1 + 6.5, 9.5, True),     # the bundle f
         (PY0 + 6.0, PCB_Z0 + 4.5, 5.0, False)]                    # ... where it comes out next to the POWER terminal
 for t in TIES:
     pcuts += tie_pair(*t)
+for y in RAIL_TIES:
+    pcuts += [box(xp0 - 1, xp1 + 1, y - TIE_L / 2, y + TIE_L / 2, RAIL_SLOT_Z - TIE_W / 2, RAIL_SLOT_Z + TIE_W / 2),
+              box(xp0 - 1, xp1 + 1, y - TIE_L / 2, y + TIE_L / 2, RAIL_Z1 - RAIL_NOTCH, RAIL_Z1 + 1)]
 plate = plate.cut(pcuts[0].fuse(pcuts[1:])).removeSplitter()
 pl = show("SkrPlate", plate, "Board plate (print): SKR Pico, servo adapter, GX16 for the table, 12 V socket; 2x M3x12 into the pad")
 

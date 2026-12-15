@@ -20,6 +20,11 @@ enclosed: a plug has to pass everywhere, so it is open hooks, zip ties and free 
               The J2/J3 motor leads and the switch leads join the bundle at the rear block.
   J1          from the rear block a free half loop down to the SKR Pico on the back of the base
               (about 250 mm: it wraps round the housing either way up to +-171 deg)
+  base        the loop ends on the board plate's tab (electronics.py), tied; from there the motor leads lie
+              along the rail behind the motor plugs, one zip tie beside each plug, the servo's lead goes to
+              the adapter next to the tab and the switch leads down between the boards to the lower edge
+  motors      J2 and J3 on the turret: connector up, the lead back along the motor under the two zip ties
+              that go over the motor through the cradle's slots (turret.py), then to the rear tie block
 """
 BUNDLE_D = 8.0
 
