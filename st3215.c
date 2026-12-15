@@ -243,6 +243,111 @@ static bool st3215_read (uint8_t id, uint8_t addr, uint8_t len, uint8_t *out)
     return true;
 }
 
+// No reply to a status query: tell a dead line from a silent servo. TX and RX are joined on the bus, so with the
+// receiver left on while sending, our own bytes come straight back if both pins and the joint between them are
+// good. 0x55 0xAA 0x33 0xCC is not a packet header: a servo on the bus ignores it.
+#ifndef ST3215_RX_GPIO
+#define ST3215_RX_GPIO 1
+#endif
+#ifndef ST3215_TX_GPIO
+#define ST3215_TX_GPIO 0
+#endif
+
+static void st3215_diagnose (uint8_t id)
+{
+    static const uint8_t probe[4] = { 0x55, 0xAA, 0x33, 0xCC };
+
+    char buf[128];
+    uint8_t got = 0, match = 0;
+    uint32_t start;
+    bool idle_high = gpio_get(ST3215_RX_GPIO);
+
+    st3215_uart.reset_read_buffer();
+    st3215_uart.disable_rx(false);
+    st3215_uart.write_n(probe, sizeof(probe));
+    while(st3215_uart.get_tx_buffer_count());
+
+    start = hal.get_elapsed_ticks();
+    while(st3215_uart.get_rx_buffer_count() < sizeof(probe) && hal.get_elapsed_ticks() - start <= 5);
+
+    st3215_uart.disable_rx(true);
+
+    while(st3215_uart.get_rx_buffer_count() && got < 16) {
+        uint8_t c = (uint8_t)st3215_uart.read();
+        if(got < sizeof(probe) && c == probe[got])
+            match++;
+        got++;
+    }
+
+    strcpy(buf, "ST3215 id ");
+    strcat(buf, uitoa(id));
+    strcat(buf, ": no reply. Port ");
+    strcat(buf, st3215_uart.type == StreamType_Null ? "NOT OPEN" : "open");
+    strcat(buf, ", line idle ");
+    strcat(buf, idle_high ? "high" : "LOW");
+    strcat(buf, ", own bytes back: ");
+    strcat(buf, uitoa(match));
+    strcat(buf, " of 4 (");
+    strcat(buf, uitoa(got));
+    strcat(buf, " received)");
+    report_message(buf, Message_Info);
+
+    // The same question without the UART: drive the TX pin as a plain output and look at both pins.
+    // The line is held low for 1 ms, which a servo takes for a break and ignores.
+    bool tx_lo, rx_lo, tx_hi, rx_hi, rx_dn, rx_up;
+
+    gpio_set_function(ST3215_TX_GPIO, GPIO_FUNC_SIO);
+    gpio_set_dir(ST3215_TX_GPIO, GPIO_OUT);
+    gpio_put(ST3215_TX_GPIO, 0);
+    hal.delay_ms(1, NULL);
+    tx_lo = gpio_get(ST3215_TX_GPIO); rx_lo = gpio_get(ST3215_RX_GPIO);
+    gpio_put(ST3215_TX_GPIO, 1);
+    hal.delay_ms(1, NULL);
+    tx_hi = gpio_get(ST3215_TX_GPIO); rx_hi = gpio_get(ST3215_RX_GPIO);
+    // TX released: does the RX pin follow its own pull resistors (nothing else holds the line) or stay put?
+    gpio_set_dir(ST3215_TX_GPIO, GPIO_IN);
+    gpio_disable_pulls(ST3215_TX_GPIO);
+    gpio_pull_down(ST3215_RX_GPIO);
+    hal.delay_ms(2, NULL);
+    rx_dn = gpio_get(ST3215_RX_GPIO);
+    gpio_pull_up(ST3215_RX_GPIO);
+    hal.delay_ms(2, NULL);
+    rx_up = gpio_get(ST3215_RX_GPIO);
+    // ... and the other way round, as a check on this test itself: the RX pin as the output, TX still released
+    bool rx2_lo, tx2_lo;
+
+    gpio_set_function(ST3215_RX_GPIO, GPIO_FUNC_SIO);
+    gpio_set_dir(ST3215_RX_GPIO, GPIO_OUT);
+    gpio_put(ST3215_RX_GPIO, 0);
+    hal.delay_ms(1, NULL);
+    rx2_lo = gpio_get(ST3215_RX_GPIO); tx2_lo = gpio_get(ST3215_TX_GPIO);
+    gpio_set_dir(ST3215_RX_GPIO, GPIO_IN);
+    gpio_set_function(ST3215_RX_GPIO, GPIO_FUNC_UART);
+    gpio_set_function(ST3215_TX_GPIO, GPIO_FUNC_UART);
+    hal.delay_ms(1, NULL);
+    st3215_uart.reset_read_buffer();
+
+    strcpy(buf, "ST3215 pins: TX driven low reads ");
+    strcat(buf, tx_lo ? "1" : "0");
+    strcat(buf, ", RX then ");
+    strcat(buf, rx_lo ? "1" : "0");
+    strcat(buf, "; TX high reads ");
+    strcat(buf, tx_hi ? "1" : "0");
+    strcat(buf, ", RX then ");
+    strcat(buf, rx_hi ? "1" : "0");
+    strcat(buf, "; TX released: RX pulled down ");
+    strcat(buf, rx_dn ? "1" : "0");
+    strcat(buf, ", pulled up ");
+    strcat(buf, rx_up ? "1" : "0");
+    report_message(buf, Message_Info);
+
+    strcpy(buf, "ST3215 pins: RX driven low reads ");
+    strcat(buf, rx2_lo ? "1" : "0");
+    strcat(buf, ", TX then ");
+    strcat(buf, tx2_lo ? "1" : "0");
+    report_message(buf, Message_Info);
+}
+
 static bool st3215_set_angle (uint8_t id, float angle)
 {
     uint8_t torque_on = 1;
@@ -393,7 +498,8 @@ static void mcode_execute (uint_fast16_t state, parser_block_t *gc_block)
                 strcat(buf, uitoa(status.temperature));
                 strcat(buf, "]" ASCII_EOL);
                 hal.stream.write(buf);
-            }
+            } else
+                st3215_diagnose(id);
         }
 
     } else if(is_gripper_mcode(gc_block->user_mcode)) {
