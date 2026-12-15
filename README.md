@@ -36,7 +36,7 @@ The same board as a 4-joint arm: four **17HS15-1684S-PG27** NEMA17 steppers with
 | Shoulder | Y | Y | Y-STOP (GPIO3) |
 | Elbow | Z | Z | Z-STOP (GPIO25) |
 | Wrist pitch | A | E0 (GPIO14/13/15, TMC addr 3) | E0-STOP (GPIO16) |
-| Gripper | - | ST3215, id 1: TX on GPIO24 (RGB header, data pin), RX on GPIO1 (UART header) — this board's GPIO0 is dead, see `my_machine.h` | - |
+| Gripper | - | ST3215, id 1, through a Waveshare Bus Servo Adapter (A), jumper in A: adapter TX to GPIO24 (RGB header, middle pin, a 5 V output behind the board's 74HCT365), adapter RX to GPIO1 (UART header) — this board's GPIO0 is dead, see `my_machine.h` | - |
 
 The machine is **joint-space**: G-code X/Y/Z/A are joint angles in degrees (grbl reports X/Y/Z as "mm", read them as degrees) - X = J1 base yaw, Y = J2 upper arm above horizontal, Z = J3 forearm above horizontal (an *absolute* angle: the parallelogram drives it from the turret), A = J4 tool yaw (bracket Z) or tilt (bracket Y). Cartesian moves are converted on the host by [tools/arm_ik.py](tools/arm_ik.py), which reads the link lengths and bracket offsets straight from the `cad/*.FCStd` spreadsheets: `arm_ik.py ik <x> <y> <z> [--tool grip|m775|spindle] [--mount z|y] [--pitch <deg>] [--port /dev/ttyACM0]`, `arm_ik.py fk <X> <Y> <Z> <A>` to check a pose. It refuses targets outside the working range the limit switches leave (J1 -169.65..165.65, J2 37..150.1, J3 -67.5..34.4, 30..140 deg between the links, tilt -60..130 on bracket Y). Moves are interpolated in joint space, so a G1 between two poses is not a straight line at the tool - keep approach moves short. Set per-joint sign/offset in `CAL` after homing. See [examples/arm_pick_place.gcode](examples/arm_pick_place.gcode).
 

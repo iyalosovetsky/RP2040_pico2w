@@ -246,7 +246,8 @@ static bool st3215_read (uint8_t id, uint8_t addr, uint8_t len, uint8_t *out)
 // No reply to a status query: tell a dead line from a silent servo. Where TX and RX are joined on the bus (no
 // adapter board), our own bytes come straight back with the receiver left on while sending, if both pins and
 // the joint between them are good. 0x55 0xAA 0x33 0xCC is not a packet header: a servo on the bus ignores it.
-// Then the pins themselves, driven as plain outputs: this is what showed GPIO0 dead on the arm's board.
+// Then the TX pin driven as a plain output and read back: this is what showed GPIO0 dead on the arm's board.
+// The RX pin is only pulled, never driven - behind a bus adapter board it is the adapter's output.
 #ifndef ST3215_RX_GPIO
 #define ST3215_RX_GPIO 1
 #endif
@@ -315,15 +316,6 @@ static void st3215_diagnose (uint8_t id)
     gpio_pull_up(ST3215_RX_GPIO);
     hal.delay_ms(2, NULL);
     rx_up = gpio_get(ST3215_RX_GPIO);
-    // ... and the other way round, as a check on this test itself: the RX pin as the output, TX still released
-    bool rx2_lo, tx2_lo;
-
-    gpio_set_function(ST3215_RX_GPIO, GPIO_FUNC_SIO);
-    gpio_set_dir(ST3215_RX_GPIO, GPIO_OUT);
-    gpio_put(ST3215_RX_GPIO, 0);
-    hal.delay_ms(1, NULL);
-    rx2_lo = gpio_get(ST3215_RX_GPIO); tx2_lo = gpio_get(ST3215_TX_GPIO);
-    gpio_set_dir(ST3215_RX_GPIO, GPIO_IN);
     gpio_set_function(ST3215_RX_GPIO, rx_fn);
     gpio_set_function(ST3215_TX_GPIO, tx_fn);
     hal.delay_ms(1, NULL);
@@ -345,12 +337,6 @@ static void st3215_diagnose (uint8_t id)
     strcat(buf, rx_dn ? "1" : "0");
     strcat(buf, ", pulled up ");
     strcat(buf, rx_up ? "1" : "0");
-    report_message(buf, Message_Info);
-
-    strcpy(buf, "ST3215 pins: RX driven low reads ");
-    strcat(buf, rx2_lo ? "1" : "0");
-    strcat(buf, ", TX then ");
-    strcat(buf, tx2_lo ? "1" : "0");
     report_message(buf, Message_Info);
 }
 
