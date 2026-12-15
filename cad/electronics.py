@@ -1,9 +1,10 @@
 """
-electronics.py - mount for the BTT SKR Pico V1.0 control board on the base housing.
+electronics.py - mount for the BTT SKR Pico V1.0 control board, the servo adapter and the sockets on the base housing.
 
 Builds cad/electronics.FCStd and the print file
-  skr_plate.stl/.step - flat plate with four standoffs for the board; 2x M3x12 into nuts in the pad
-                        on the J1 collar's rear half (limits.py). Print it back face down, standoffs up.
+  skr_plate.stl/.step - flat plate with standoffs for both boards and holes for the two sockets; 2x M3x12 into
+                        nuts in the pad on the J1 collar's rear half (limits.py). Print it back face down,
+                        standoffs up.
 Needs base, turret, limits and pg27 .FCStd in the same folder; the shared numbers are in endstop_dims.py.
 
 Run headless:
@@ -22,12 +23,28 @@ J1 switch), the motor edge up, the parts outward, with room for the plugs at eve
     down to z 44, over the gussets (z 35); the pad for the plate is on its rear half
 The J1 switch sets the collar's angle (limits.py, fitting step 5); the board just comes half a turn round.
 
+The plate's left wing (seen from behind; +y, the side of the SKR's UART plug) carries the rest of the wiring
+at the base (the picture is cad/doc/skr_plate_wing.png):
+  - the Waveshare Bus Servo Adapter (A), 42 x 33, servo ports up, its 12 V screw terminal down, level with the
+    SKR Pico and past the room for the UART plug. Jumper in A. Adapter RX to IO1 on the UART plug next to it,
+    adapter TX to the RGB header's middle pin (GPIO24) on the SKR's lower edge, GND with either.
+  - under it a GX16 socket (4 pins, female) for the scanner table's motor: its tails go to the SKR's E0 motor
+    header in place of the J4 motor's lead - the table is an option that takes J4's driver.
+  - next to it the 12 V socket: one pair up through the window to the adapter's screw terminal, one pair behind
+    the plate (two zip-tie slot pairs on its lower edge) to the SKR's POWER terminal.
+  - a tab over the gap between the boards with a slot pair for a zip tie: the bundle that comes down from the
+    turret (cable_dims.py) is tied there, so the half loop pulls on the tab and not on the plugs; the servo's
+    lead joins the bundle at the same tie.
+Plugs go into both sockets from behind the arm. Everything stays under z 98, below the turret and its motors.
+
 Fitting:
   1. Two M3 nuts into the pad's slots from above, before the collar goes round the housing.
   2. Collar on and set as limits.py says.
-  3. Plate on the pad, 2x M3x12 cap heads from the front into the pad nuts.
-  4. Board on the standoffs, motor plugs up, USB-C to the right seen from behind: 4x M2.5x8 straight
-     into the 2.2 holes (self-tapping in PETG; don't over-tighten).
+  3. Sockets into the plate, nuts on the back; solder their tails first.
+  4. Plate on the pad, 2x M3x12 cap heads from the front into the pad nuts.
+  5. Boards on the standoffs - the SKR Pico with its motor plugs up, USB-C to the right seen from behind, the
+     adapter with its servo ports up: 4x M2.5x8 each, straight into the 2.2 holes (self-tapping in PETG;
+     don't over-tighten).
 """
 
 import math
@@ -72,6 +89,29 @@ PCB_X = PAD_X + PL_T + ST_H            # 71
 PCB_Z0 = 24.0
 PCB_Z1 = PCB_Z0 + B_W
 SCR_Y, SCR_Z = ES.SKR_SCR_Y, ES.SKR_SCR_Z
+
+# servo adapter (Waveshare Bus Servo Adapter (A)): 42 x 33, four 2.5 holes 37 x 28 apart (Waveshare's drawing).
+# Seen from behind it lies to the left of the SKR Pico (+y, the side of the UART plug), servo ports up.
+A_L, A_W, A_T = 42.0, 33.0, 1.6
+A_HX, A_HZ = 37.0, 28.0
+A_PARTS = 12.0                         # DC jack and screw terminal over the PCB
+A_Y0 = B_L / 2 + PLUG + 1.5            # 62: past the room for the SKR's UART plug
+A_Y1 = A_Y0 + A_L
+A_Z1 = PCB_Z1                          # top edge level with the SKR's
+A_Z0 = A_Z1 - A_W
+A_ST_R = 3.0
+# the wing under the adapter: the table's GX16 socket and the 12 V socket, plugs go in from behind
+WING_Y1 = A_Y1 + 2.0
+WING_Z0 = FL_T + 2.0                   # 2 mm over the table flange
+WING_LOW_Y0 = 50.0                     # below the SKR's level the wing starts here: the endstop plugs are at y < 36
+GX_D, GX_NUT = 16.2, 22.0              # GX16: thread 15.5 measured; nut across the corners
+GX_Y, GX_Z = 64.0, 20.0                # clear of the table screw at y 49.5 (reachable from above) and of the UART plug
+PWR_D, PWR_NUT = 12.2, 16.0            # 12 V panel socket: PROVISIONAL, the user's socket is not measured yet
+PWR_Y, PWR_Z = 86.0, 21.0              # under the adapter's screw terminal
+# cable anchor: a tab over the gap between the two boards; the bundle that comes down from the turret is tied
+# to it, so the half loop pulls on the tab and not on the plugs
+TAB_Y, TAB_Z1 = (45.0, 59.0), PCB_Z1 + 13.0
+TIE_W, TIE_L = 1.8, 4.0                # slot for a small zip tie
 
 
 def box(x0, x1, y0, y1, z0, z1):
@@ -130,13 +170,89 @@ PY0, PY1 = uv(B_L, 0)[0] + 17.5, B_L / 2      # under the hole pairs, clear of t
 plate = box(-PAD_X - PL_T, -PAD_X, PY0, PY1, PCB_Z0, PCB_Z1)
 stand = [cyl_x(ST_R, -PCB_X, -PAD_X - PL_T + 0.01, *uv(u, v)) for u, v in HOLES]
 plate = plate.fuse(stand)
+# the left wing: a bridge behind the UART plug, the adapter's field, the socket field under it, the cable tab
+xp0, xp1 = -PAD_X - PL_T, -PAD_X
+wing = box(xp0, xp1, PY1 - 0.01, WING_Y1, PCB_Z0, PCB_Z1)
+wing = wing.fuse([box(xp0, xp1, WING_LOW_Y0, WING_Y1, WING_Z0, PCB_Z0 + 0.01),
+                  box(xp0, xp1, TAB_Y[0], TAB_Y[1], PCB_Z1 - 0.01, TAB_Z1)])
+A_HOLES = [(A_Y0 + A_L / 2 + sy * A_HX / 2, A_Z0 + A_W / 2 + sz * A_HZ / 2) for sy in (1, -1) for sz in (1, -1)]
+wing = wing.fuse([cyl_x(A_ST_R, -PCB_X, xp0 + 0.01, y, z) for y, z in A_HOLES])
+plate = plate.fuse(wing)
 pcuts = [cyl_x(1.1, -PCB_X - 1, -PAD_X + 1, *uv(u, v)) for u, v in HOLES]          # M2.5 self-tapping
 pcuts += [cyl_x(1.7, -PAD_X - PL_T - 1, -PAD_X + 1, sg * SCR_Y, SCR_Z) for sg in (1, -1)]
 # a window between the standoffs: air for the board's underside, less to print
 pcuts.append(box(-PAD_X - PL_T - 1, -PAD_X + 1, uv(56.0, 0)[0], uv(9.0, 0)[0], PCB_Z0 + 9, SCR_Z - 6))
 pcuts.append(box(-PAD_X - PL_T - 1, -PAD_X + 1, uv(56.0, 0)[0], uv(9.0, 0)[0], SCR_Z + 6, PCB_Z1 - 9))
+pcuts += [cyl_x(1.1, -PCB_X - 1, xp1 + 1, y, z) for y, z in A_HOLES]                # M2.5 self-tapping
+pcuts += [cyl_x(GX_D / 2, xp0 - 1, xp1 + 1, GX_Y, GX_Z), cyl_x(PWR_D / 2, xp0 - 1, xp1 + 1, PWR_Y, PWR_Z)]
+# way through for the 12 V pair from the socket's tails (behind the plate) up to the adapter's screw terminal
+pcuts.append(box(xp0 - 1, xp1 + 1, A_Y1 - 24.5, A_Y1 - 17.5, A_Z0 - 9.0, A_Z0 - 4.0))
+
+
+def tie_pair(y, z, gap, upright=True):
+    """Two slots a zip tie goes through, gap apart; upright = for a bundle that runs along z."""
+    if upright:
+        return [box(xp0 - 1, xp1 + 1, y + sg * gap / 2 - TIE_W / 2, y + sg * gap / 2 + TIE_W / 2, z - TIE_L / 2, z + TIE_L / 2)
+                for sg in (1, -1)]
+    return [box(xp0 - 1, xp1 + 1, y - TIE_L / 2, y + TIE_L / 2, z + sg * gap / 2 - TIE_W / 2, z + sg * gap / 2 + TIE_W / 2)
+            for sg in (1, -1)]
+
+
+TIES = [((TAB_Y[0] + TAB_Y[1]) / 2, PCB_Z1 + 6.5, 9.5, True),     # the bundle from the turret, on the tab
+        (52.0, PCB_Z0 + 4.5, 5.0, False),                         # the 12 V pair to the SKR, behind the plate
+        (PY0 + 6.0, PCB_Z0 + 4.5, 5.0, False)]                    # ... where it comes out next to the POWER terminal
+for t in TIES:
+    pcuts += tie_pair(*t)
 plate = plate.cut(pcuts[0].fuse(pcuts[1:])).removeSplitter()
-pl = show("SkrPlate", plate, "SKR board plate (print, 2x M3x12 into the pad, 4x M2.5x8 for the board)")
+pl = show("SkrPlate", plate, "Board plate (print): SKR Pico, servo adapter, GX16 for the table, 12 V socket; 2x M3x12 into the pad")
+
+# ------------------------------------------------- servo adapter, sockets (dummies) ---
+# drawing coordinates of the adapter: a from its left edge, b from its bottom edge, seen from the parts' side
+# with the servo ports up; from behind the arm its left is +y
+
+
+def ab(a, b):
+    return A_Y1 - a, A_Z0 + b
+
+
+def abox(a0, a1, b0, b1, h):
+    (y1, z0), (y0, z1) = ab(a0, b0), ab(a1, b1)
+    return box(x_f - h, x_f, y0, y1, z0, z1)
+
+
+apcb = box(x_f, x_b, A_Y0, A_Y1, A_Z0, A_Z1)
+for y, z in A_HOLES:
+    apcb = apcb.cut(cyl_x(1.25, x_f - 1, x_b + 1, y, z))
+aparts = [abox(5.0, 15.0, 28.0, 33.0, 7.0), abox(17.5, 27.5, 28.0, 33.0, 7.0),    # servo ports
+          abox(29.0, 37.0, 29.0, 32.0, 9.0),                                        # UART pins: TX RX GND
+          abox(4.5, 14.5, -3.5, 11.0, 11.0),                                        # DC jack (not used)
+          abox(17.0, 24.5, -0.5, 7.5, 10.0),                                        # screw terminal, 12 V in
+          abox(28.0, 37.0, -1.0, 6.5, 3.3),                                         # USB-C (not used)
+          abox(32.5, 37.5, 13.0, 21.0, 8.5)]                                        # A/B jumpers
+adapter = Part.makeCompound([apcb] + aparts)
+show("ServoAdapter", adapter, "Waveshare Bus Servo Adapter (A) (bought), dummy")
+akeep = Part.makeCompound([
+    box(x_f - A_PARTS, x_f, A_Y0, A_Y1, A_Z0 - 3.5, A_Z1),
+    box(x_f - 8.0, x_f, *sorted((ab(5.0, 0)[0], ab(27.5, 0)[0])), A_Z1, A_Z1 + PLUG),       # servo plug and its lead
+    box(x_b, x_b + PINS_H + 0.5, A_Y0, A_Y1, A_Z0, A_Z1),
+])
+show("ServoAdapterKeepOut", akeep, "Servo adapter: room for its parts, the servo plug and solder joints (check only)", vis=False)
+
+
+def socket(y, z, d, nut, out, back):
+    """Panel socket: collar and mating end behind the arm (-x), nut and solder tails towards the housing."""
+    return Part.makeCompound([cyl_x(d / 2 - 0.1, xp0 - out, xp1 + back, y, z),
+                              cyl_x(d / 2 + 1.7, xp0 - 2.5, xp0, y, z),
+                              cyl_x(nut / 2, xp1, xp1 + 3.0, y, z)])
+
+
+gx = socket(GX_Y, GX_Z, GX_D, GX_NUT, 10.0, 14.0)
+pw = socket(PWR_Y, PWR_Z, PWR_D, PWR_NUT, 3.0, 16.0)
+show("TableSocket", gx, "GX16 socket, 4 pins, female: the scanner table's motor (bought), dummy")
+show("PowerSocket", pw, "12 V panel socket (bought), dummy - size provisional")
+skeep = Part.makeCompound([cyl_x(10.0, xp0 - 60.0, xp1 + 22.0, GX_Y, GX_Z),                # plug + lead out, tails in
+                           cyl_x(PWR_NUT / 2, xp0 - 45.0, xp1 + 22.0, PWR_Y, PWR_Z)])
+show("SocketKeepOut", skeep, "Sockets: room for the plugs behind the arm and the tails inside (check only)", vis=False)
 
 # ---------------------------------------------------------------- colours / save ---
 doc.recompute()
@@ -166,13 +282,16 @@ heads = Part.makeCompound([cyl(4.3, bp.screw_r.Value * math.cos(math.radians(45 
 static = {"BaseHousing": housing, "TableScrewHeads": heads,
           "LimitCollarFront": lim.getObject("LimitCollarFront").Shape,
           "LimitCollarRear": lim.getObject("LimitCollarRear").Shape, "EndstopJ1": lim.getObject("EndstopJ1").Shape}
-mine = {"SkrPlate": plate, "SkrPico": board, "SkrKeepOut": keep}
+mine = {"SkrPlate": plate, "SkrPico": board, "SkrKeepOut": keep, "ServoAdapter": adapter, "ServoAdapterKeepOut": akeep,
+        "TableSocket": gx, "PowerSocket": pw, "SocketKeepOut": skeep}
 print("static fit:")
 bad = 0
 for a in mine:
     for b, s in list(static.items()) + [(k, v) for k, v in mine.items() if k > a]:
-        if {a, b} in ({"SkrPico", "SkrKeepOut"}, {"SkrPlate", "SkrKeepOut"}):
-            continue   # the board is its own keep-out; the standoffs go through the solder layer
+        if {a, b} in ({"SkrPico", "SkrKeepOut"}, {"SkrPlate", "SkrKeepOut"}, {"ServoAdapter", "ServoAdapterKeepOut"},
+                      {"SkrPlate", "ServoAdapterKeepOut"}, {"TableSocket", "SocketKeepOut"}, {"PowerSocket", "SocketKeepOut"},
+                      {"SkrPlate", "TableSocket"}, {"SkrPlate", "PowerSocket"}, {"SkrPlate", "SocketKeepOut"}):
+            continue   # a board is its own keep-out; the standoffs go through the solder layer; sockets sit in the plate
         v = mine[a].common(s).Volume
         if v > 0.01:
             bad += 1

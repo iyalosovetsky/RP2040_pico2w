@@ -151,6 +151,9 @@ parts = {
     "lever_j1": lever("J1"),
     "skr_plate": shp("electronics", "SkrPlate"),
     "skr_pico": shp("electronics", "SkrPico"),
+    "servo_adapter": shp("electronics", "ServoAdapter"),
+    "table_socket": shp("electronics", "TableSocket"),
+    "power_socket": shp("electronics", "PowerSocket"),
     # PG27, one mesh reused for all four joints (its own frame: gearbox face at 0, shaft +Z)
     "pg27_body": shp("pg27", "Motor_NEMA17"),
     "pg27_gear": compound("pg27", ["Flange", "Gearbox", "Boss", "Gearbox_CapScrews"]),
