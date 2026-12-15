@@ -76,6 +76,9 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
 .pad button.no { border-color: var(--bad); color: var(--bad); }
 #lvmsg:empty { display: none; }
 #lvmsg { white-space: pre; max-height: 11.5em; overflow-y: auto; font-size: 12px; line-height: 1.45; }
+#lvcmdf { flex-wrap: nowrap; }
+#lvcmd { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 13px; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--track); color: inherit; }
+#lvcmd:focus-visible { outline: 2px solid var(--accent, #ef7b4e); outline-offset: 1px; }
 .lamps { display: inline-flex; gap: 6px; align-items: center; }
 .lamp { font-family: var(--font-mono); font-size: 12px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
 .lamp.on { background: var(--bad); border-color: var(--bad); color: #fff; }
@@ -158,6 +161,10 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
       <div class="kv"><span>Навантаження SG</span><span id="lvsg">—</span></div>
       <div class="kv"><span>Серво ST3215</span><span id="lvservo">—</span></div>
       <code class="g" id="lvmsg"></code>
+      <form class="row" id="lvcmdf" autocomplete="off">
+        <input id="lvcmd" type="text" spellcheck="false" autocapitalize="off" aria-label="Команда для плати" placeholder="G-код або $-команда">
+        <button type="submit" title="Надіслати рядок платі (Enter). Стрілки ↑ ↓ — попередні команди">Надіслати</button>
+      </form>
       <p class="small" id="lvhint">Плата на зв'язку. Виставте повзунками позу справжньої руки і натисніть «Прив'язати позу».</p>
     </section>
     <section class="sec" aria-labelledby="h-mot">
@@ -534,6 +541,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
   const el = id => document.getElementById(id);
   const st = { j1: 20, j2: 78, j3: -30, j4: 0, jg: 70 };
   const live = { off: null, ctl: false, mpos: null, drag: null, moving: 0, f: 10, seen: false, servo: null, grip: null };
+  const grip = { tg: null, hold: false, target: null, at: 0 };   // the gripper's target, % of opening, while one is set
   ids.forEach(id => st[id] = +el(id).value);
   // the page starts in the pose it was last left in (set by hand, or the tied arm's): with no homing yet that is
   // the pose the arm is most likely still in, so tying it again is one click
@@ -601,10 +609,11 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
     const link = 180 + j.j3 - j.j2;
     return ok && link >= 30 && link <= 140 && h >= 5 ? j : null;
   }
+  const fingerGap = pct => 4 + pct / 100 * 17;
   function pose() {
     const { a2, a3, E, W } = setRig(RIG, st);
     swPose();
-    const open = 4 + st.jg / 100 * 17;
+    const open = fingerGap(st.jg);
     fL.position.set(0, open + 3, -FLANGE_UNDER - 69); fR.position.set(0, -open - 3, -FLANGE_UNDER - 69);
 
     // readouts: tool point in the turret frame (forward r, sideways s, height h)
@@ -641,7 +650,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
     el('gc').textContent = `G1 X${st.j1.toFixed(1)} Y${st.j2.toFixed(1)} Z${st.j3.toFixed(1)} A${st.j4.toFixed(1)} F900${tcmd}`;
     el('o1').textContent = st.j1.toFixed(0) + '°'; el('o2').textContent = st.j2.toFixed(0) + '°';
     el('o3').textContent = st.j3.toFixed(0) + '°'; el('o4').textContent = st.j4.toFixed(0) + '°';
-    el('og').textContent = st.jg.toFixed(0) + '%';
+    el('og').textContent = (grip.tg ?? st.jg).toFixed(0) + '%';
   }
 
   // joint angle -> lever angle (CAD table) -> lever turned, switch clicked or not
@@ -662,31 +671,35 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
   function syncInputs() { ids.forEach(id => { el(id).value = Math.round(st[id]); }); }
 
   // the gripper slider and the real servo: 0 % is the close angle ($456), 100 % the open one ($455).
-  // Dragging sends M101 Q.. as it goes; left alone, the slider follows the angle the servo reports.
-  const grip = { hold: false, sent: 0, target: null, at: 0 };
+  // Like the joints, the slider only sets a target (see-through fingers); M101 Q.. goes out when it is let go.
+  // The solid fingers and, when no target is set, the slider itself show the angle the servo reports.
   const gripLive = () => !!live.grip && live.servo != null && live.grip.open != null && live.grip.close != null
     && Math.abs(live.grip.open - live.grip.close) > 1;
-  function gripSend(force) {
-    const now = performance.now();
-    if (!force && now - grip.sent < 150) return;
-    grip.sent = grip.at = now;
-    grip.target = live.grip.close + (live.grip.open - live.grip.close) * st.jg / 100;
+  function gripGo() {
+    grip.at = performance.now();
+    grip.target = live.grip.close + (live.grip.open - live.grip.close) * grip.tg / 100;
     post('/api/gcode', 'M101 Q' + grip.target.toFixed(1));
   }
+  function gripClear() { grip.tg = grip.target = null; grip.hold = false; ghostShow(false); }
   function gripFollow() {
-    if (!gripLive() || grip.hold) return;
-    if (grip.target != null && Math.abs(live.servo - grip.target) > 1.5 && performance.now() - grip.at < 6000) return;   // still on its way
-    grip.target = null;
+    if (!gripLive()) { if (grip.tg != null) gripClear(); return; }
     const p = Math.max(0, Math.min(100, Math.round(100 * (live.servo - live.grip.close) / (live.grip.open - live.grip.close))));
-    if (p !== st.jg) { st.jg = p; el('jg').value = p; pose(); }
+    if (p !== st.jg) { st.jg = p; pose(); }
+    // the target is over once the servo is there (or has plainly stopped short of it)
+    if (grip.tg != null && !grip.hold && grip.target != null
+        && (Math.abs(live.servo - grip.target) <= 1.5 || performance.now() - grip.at > 6000)) gripClear();
+    if (grip.tg == null) { el('jg').value = p; el('og').textContent = p + '%'; }
+    else ghostShow(true);
   }
   ids.forEach(id => el(id).addEventListener('input', () => {
+    if (id === 'jg' && gripLive()) {
+      grip.hold = true; grip.tg = +el(id).value; grip.target = null; el('og').textContent = grip.tg + '%'; ghostShow(true); return;
+    }
     if (live.off && id !== 'jg') { liveInput(id); return; }
     stopDemo(); st[id] = +el(id).value; clampJ3(); syncInputs(); pose(); savePose();
-    if (id === 'jg' && gripLive()) { grip.hold = true; gripSend(false); }
   }));
   ids.forEach(id => el(id).addEventListener('change', () => {
-    if (id === 'jg') { if (gripLive()) gripSend(true); grip.hold = false; return; }
+    if (id === 'jg') { if (grip.tg != null && gripLive()) { grip.hold = false; gripGo(); } return; }
     if (live.off) liveGo();
   }));
   document.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => {
@@ -994,14 +1007,20 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
     ghost = { copy, map, G: Object.fromEntries(Object.entries(RIG).map(([k, o]) => [k, map.get(o)])) };
   }
   function ghostShow(on) {
+    on = on || grip.tg != null;                  // a gripper target keeps its see-through fingers
     if (!on) { if (ghost) ghost.copy.visible = false; return; }
     if (!ghost) makeGhost();
-    ghost.map.forEach((c, o) => { c.visible = o.visible; });
+    const onlyGrip = !live.drag;                 // no joint is being moved: just the fingers, where the arm is
+    if (onlyGrip) LJ.forEach(k => { tg[k] = st[k]; });
+    ghost.map.forEach((c, o) => { c.visible = o.visible && (!onlyGrip || !o.isMesh || o === fL || o === fR); });
     // what sits on the turret itself would only tint the real one unless J1 is part of the move
     const turned = Math.abs(tg.j1 - st.j1) > 0.5, arm = ghost.map.get(sh);
     ghost.copy.children.forEach(c => { if (c !== arm) c.visible = c.visible && turned; });
     setRig(ghost.G, tg);
-    [fL, fR].forEach(o => ghost.map.get(o).position.copy(o.position));
+    [fL, fR].forEach((o, i) => {
+      const c = ghost.map.get(o); c.position.copy(o.position);
+      if (grip.tg != null) c.position.y = (i ? -1 : 1) * (fingerGap(grip.tg) + 3);
+    });
     ghost.copy.visible = true;
   }
   function liveBegin() {                          // a new target starts from where the arm is
@@ -1072,7 +1091,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
     el('lvservo').textContent = d.servo == null ? '—' : d.servo.toFixed(1) + '°';
     live.servo = d.connected && d.servo != null ? d.servo : null; live.grip = d.grip || null; gripFollow();
     // the last replies of the board, newest at the bottom; kept scrolled down unless the user scrolled up
-    const msg = el('lvmsg'), txt = con.slice(-8).map(explain).join('\n');
+    const msg = el('lvmsg'), txt = con.map(explain).join('\n');
     if (msg.textContent !== txt) {
       const down = msg.scrollHeight - msg.scrollTop - msg.clientHeight < 8;
       msg.textContent = txt;
@@ -1109,11 +1128,33 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
     liveUI();
   });
   el('lvctl').addEventListener('click', () => { live.ctl = !live.ctl && !!live.off; if (!live.ctl) { post('/api/jogcancel'); liveClear(); } liveUI(); });
-  el('lvstop').addEventListener('click', () => { post('/api/jogcancel'); liveClear(); });
+  el('lvstop').addEventListener('click', () => {
+    post('/api/jogcancel');
+    if (grip.target != null && live.servo != null) post('/api/gcode', 'M101 Q' + live.servo.toFixed(1));   // the servo holds where it is
+    gripClear(); liveClear();
+  });
   // a limit switch alarm wants a reset (Ctrl-X) before $X is accepted
   el('lvunlock').addEventListener('click', () => {
     if (live.was === 'Alarm') post('/api/reset').then(() => setTimeout(() => post('/api/gcode', '$X'), 1200));
     else post('/api/gcode', '$X');
+  });
+  // a line typed by hand: sent as it is, the answer shows up in the log above; arrows recall earlier lines
+  const hist = { lines: JSON.parse(localStorage.getItem('roboruka.cmds') || '[]'), at: -1 };
+  el('lvcmdf').addEventListener('submit', ev => {
+    ev.preventDefault();
+    const line = el('lvcmd').value.trim();
+    if (!line) return;
+    post('/api/gcode', line);
+    hist.lines = [line, ...hist.lines.filter(x => x !== line)].slice(0, 40); hist.at = -1;
+    try { localStorage.setItem('roboruka.cmds', JSON.stringify(hist.lines)); } catch (e) {}
+    el('lvcmd').value = '';
+    const msg = el('lvmsg'); msg.scrollTop = msg.scrollHeight;
+  });
+  el('lvcmd').addEventListener('keydown', ev => {
+    if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') return;
+    ev.preventDefault();
+    hist.at = Math.max(-1, Math.min(hist.lines.length - 1, hist.at + (ev.key === 'ArrowUp' ? 1 : -1)));
+    el('lvcmd').value = hist.at < 0 ? '' : hist.lines[hist.at];
   });
   el('lvopen').addEventListener('click', () => post('/api/gcode', 'M102'));
   el('lvclose').addEventListener('click', () => post('/api/gcode', 'M103'));

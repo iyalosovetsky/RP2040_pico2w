@@ -45,7 +45,7 @@ class Link(threading.Thread):
         self.lock = threading.Lock()
         self.queue = collections.deque()          # lines waiting for their turn
         self.rt = collections.deque()             # real-time bytes, sent at once
-        self.console = collections.deque(maxlen=60)
+        self.console = collections.deque(maxlen=200)
         self.state = dict(connected=False, status="", naxes=0, mpos=[], has_wpos=False, wpos=[], feed=0.0,
                           speed=0.0, alarm=None, wcs=None, pins="", sg=None, servo=None, grip=None)
         self.wco = None
@@ -70,7 +70,7 @@ class Link(threading.Thread):
     def snapshot(self):
         with self.lock:
             s = dict(self.state)
-            s["console"] = list(self.console)[-20:]
+            s["console"] = list(self.console)[-150:]   # enough for a whole $$
             s["queue"] = len(self.queue) + (1 if self.pending else 0)
         return s
 
