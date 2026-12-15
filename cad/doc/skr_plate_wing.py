@@ -35,8 +35,12 @@ rect(79.5, 87, 46.5, 54.5, fc="#5cae5c", ec="k", lw=.8, zorder=3); ax.text(X(83.
 # sockets
 ax.add_patch(Circle((X(64), 20), 9.8, fc="#b9bec6", ec="k", lw=1.2, zorder=3)); ax.add_patch(Circle((X(64), 20), 6, fc="#555", ec="k", zorder=4))
 ax.text(X(71), 31.5, "GX16 «мама»\nстолик", fontsize=8.5, ha="center", va="bottom", zorder=5)
-ax.add_patch(Circle((X(86), 21), 7.8, fc="#b9bec6", ec="k", lw=1.2, zorder=3)); ax.add_patch(Circle((X(86), 21), 3.2, fc="#555", ec="k", zorder=4))
-ax.text(X(98), 31, "гніздо\n12 В", fontsize=8.5, ha="center", va="bottom", zorder=5)
+rect(90.3, 104.5, 16.5, 25.5, fc="#333", ec="k", lw=1.2, zorder=4)
+for y0, y1, z0, z1 in ((100, 104.5, 25.65, 28.15), (100, 104.5, 13.85, 16.35), (87.4, 89.9, 13.85, 28.15), (104.5, 106, 13.85, 28.15)):
+    rect(y0, y1, z0, z1, fc="#3a6ea5", ec="none", zorder=3)
+ax.text(X(97), 30, "гніздо 12 В DC-005\nв ложементі, під стяжку", fontsize=8, ha="center", va="bottom", zorder=5)
+ax.annotate("штекер\nблока", xy=(X(106), 21), xytext=(X(116), 21), fontsize=8, ha="right", va="center", zorder=7,
+            arrowprops=dict(arrowstyle="->", color="k", lw=1.5))
 # wire port + ties
 rect(79.5, 86.5, 38, 43, fc="w", ec="#3a6ea5", lw=1, zorder=3)
 for y, z in ((47.25, 86.5), (56.75, 86.5)):
@@ -47,14 +51,14 @@ for y in (52, -19):
 ax.text(X(52), 97, "вушко: стяжка\nджгута з башти", fontsize=8.5, ha="center", va="bottom", color="#3a6ea5")
 def wire(pts, c, ls="-", lab=None, lw=2.2):
     ax.plot([X(p[0]) for p in pts], [p[1] for p in pts], color=c, ls=ls, lw=lw, zorder=6, solid_capstyle="round", label=lab)
-wire([(86, 21), (83, 28), (83, 40.5), (83, 47)], "#d62728", lab="12 В: гніздо → клема плати серви (через вікно)")
-wire([(86, 21), (70, 9.5), (52, 14), (52, 28.5), (20, 26), (-19, 28.5), (-30, 22), (-40, 26)], "#d62728", "--", "12 В: гніздо → POWER, за пластиною, дві стяжки")
+wire([(93, 21), (86, 24), (83, 34), (83, 40.5), (83, 47)], "#d62728", lab="12 В: гніздо → клема плати серви (через вікно)")
+wire([(93, 21), (84, 10), (70, 9.5), (52, 14), (52, 28.5), (20, 26), (-19, 28.5), (-30, 22), (-40, 26)], "#d62728", "--", "12 В: гніздо → POWER, за пластиною, дві стяжки")
 wire([(64, 20), (56, 40), (54, 80), (52, 90), (40, 97), (30, 92), (30, 84)], "#1f77b4", "--", "столик: GX16 → роз'єм E0 (замість мотора J4)")
 wire([(73, 79), (73, 84), (60, 84), (48, 70), (46, 65)], "#2ca02c", lab="RX адаптера → IO1")
 wire([(69, 79), (69, 82.5), (60.5, 82.5), (60.5, 40), (47, 17), (0, 17), (0, 28)], "#ff7f0e", lab="TX адаптера → RGB (GPIO24), + GND")
 wire([(94, 80), (94, 92), (60, 99), (52, 104)], "#9467bd", lab="кабель серви → у джгут і вгору по руці")
 ax.annotate("", xy=(X(52), 112), xytext=(X(52), 104), arrowprops=dict(arrowstyle="->", color="#9467bd", lw=2))
-ax.set_xlim(X(118), X(-64)); ax.set_ylim(-22, 116); ax.set_aspect("equal")
+ax.set_xlim(X(132), X(-64)); ax.set_ylim(-22, 116); ax.set_aspect("equal")
 ax.set_title("Плати на задній стінці основи, вигляд ззаду (мм)", fontsize=12)
 ax.set_xlabel("ліворуч — бік послідовного порту                                   праворуч — USB і живлення")
 ax.legend(loc="lower right", bbox_to_anchor=(1.0, 0.08), fontsize=8, framealpha=.95)

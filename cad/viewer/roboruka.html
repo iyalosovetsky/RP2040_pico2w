@@ -434,11 +434,11 @@ button.no { border-color: var(--bad); color: var(--bad); }
   const SW = {};   // the three limit switches: the lever turns, see swPose()
   SW.J1 = switchParts('J1', root);
 
-  root.add(part('skr_plate', M.print2, 'Пластина плат (друк): на бобишці хомута основи, 2×M3×12 у гайки; стійки під SKR Pico і плату серви (M2.5×8), унизу отвори під GX16 столика і гніздо 12 В, зверху вушко під стяжку джгута'));
+  root.add(part('skr_plate', M.print2, 'Пластина плат (друк): на бобишці хомута основи, 2×M3×12 у гайки; стійки під SKR Pico і плату серви (M2.5×8), унизу отвір під GX16 столика і ложемент гнізда 12 В, зверху вушко під стяжку джгута'));
   root.add(part('skr_pico', M.skr, 'BTT SKR Pico V1.0, 85×56, з клемами 13 мм над платою: роз\'єми двигунів угору, кінцевики вниз, USB-C і живлення праворуч, якщо дивитись ззаду'));
   root.add(part('servo_adapter', M.skr, 'Waveshare Bus Servo Adapter (A), 42×33: ліворуч від SKR Pico, якщо дивитись ззаду; порти серви вгору, клема 12 В униз, перемичка в положенні A'));
   root.add(part('table_socket', M.gear, 'Гніздо GX16, 4 контакти, «мама»: мотор поворотного столика сканера; хвіст іде в роз\'єм E0 плати замість мотора J4'));
-  root.add(part('power_socket', M.gear, 'Гніздо живлення 12 В: пара дротів на клему POWER плати SKR Pico і пара на клему плати серви'));
+  root.add(part('power_socket', M.skr, 'Гніздо живлення 12 В, DC-005 (5,5×2,1, під пайку): лежить у ложементі на краю пластини під стяжкою, штекер блока входить зліва; пара дротів на клему POWER плати SKR Pico і пара на клему плати серви'));
   root.add(pg27('J1 — 17HS15-1684S-PG27, поворот основи', CAD.motors.J1));
 
   const turret = new THREE.Group(); root.add(turret);

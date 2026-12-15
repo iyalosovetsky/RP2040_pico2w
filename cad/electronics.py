@@ -2,7 +2,8 @@
 electronics.py - mount for the BTT SKR Pico V1.0 control board, the servo adapter and the sockets on the base housing.
 
 Builds cad/electronics.FCStd and the print file
-  skr_plate.stl/.step - flat plate with standoffs for both boards and holes for the two sockets; 2x M3x12 into
+  skr_plate.stl/.step - flat plate with standoffs for both boards, a hole for the table's socket and a cradle
+                        for the 12 V jack; 2x M3x12 into
                         nuts in the pad on the J1 collar's rear half (limits.py). Print it back face down,
                         standoffs up.
 Needs base, turret, limits and pg27 .FCStd in the same folder; the shared numbers are in endstop_dims.py.
@@ -30,17 +31,21 @@ at the base (the picture is cad/doc/skr_plate_wing.png):
     adapter TX to the RGB header's middle pin (GPIO24) on the SKR's lower edge, GND with either.
   - under it a GX16 socket (4 pins, female) for the scanner table's motor: its tails go to the SKR's E0 motor
     header in place of the J4 motor's lead - the table is an option that takes J4's driver.
-  - next to it the 12 V socket: one pair up through the window to the adapter's screw terminal, one pair behind
-    the plate (two zip-tie slot pairs on its lower edge) to the SKR's POWER terminal.
+  - next to it the 12 V jack, a DC-005 board jack (5.5 x 2.1, solder lugs) in a printed cradle at the wing's
+    left edge, held down by a zip tie; the supply's plug goes in from the left. Its lugs hang through windows:
+    one pair up through the other window to the adapter's screw terminal, one pair behind the plate (two
+    zip-tie slot pairs on its lower edge) to the SKR's POWER terminal.
   - a tab over the gap between the boards with a slot pair for a zip tie: the bundle that comes down from the
     turret (cable_dims.py) is tied there, so the half loop pulls on the tab and not on the plugs; the servo's
     lead joins the bundle at the same tie.
-Plugs go into both sockets from behind the arm. Everything stays under z 98, below the turret and its motors.
+The table's plug goes in from behind the arm. Everything stays under z 98, below the turret and its motors.
 
 Fitting:
   1. Two M3 nuts into the pad's slots from above, before the collar goes round the housing.
   2. Collar on and set as limits.py says.
-  3. Sockets into the plate, nuts on the back; solder their tails first.
+  3. Solder the tails to the GX16 socket and both pairs to the 12 V jack (centre pin +: the lug at its back).
+     GX16 into its hole, nut on the back. The jack's pairs through the window under the cradle, the jack down
+     into the cradle behind the lip, a small zip tie through the two side windows and over it.
   4. Plate on the pad, 2x M3x12 cap heads from the front into the pad nuts.
   5. Boards on the standoffs - the SKR Pico with its motor plugs up, USB-C to the right seen from behind, the
      adapter with its servo ports up: 4x M2.5x8 each, straight into the 2.2 holes (self-tapping in PETG;
@@ -100,14 +105,31 @@ A_Y1 = A_Y0 + A_L
 A_Z1 = PCB_Z1                          # top edge level with the SKR's
 A_Z0 = A_Z1 - A_W
 A_ST_R = 3.0
-# the wing under the adapter: the table's GX16 socket and the 12 V socket, plugs go in from behind
+# the wing under the adapter: the table's GX16 socket (its plug goes in from behind) and the 12 V jack
 WING_Y1 = A_Y1 + 2.0
 WING_Z0 = FL_T + 2.0                   # 2 mm over the table flange
 WING_LOW_Y0 = 50.0                     # below the SKR's level the wing starts here: the endstop plugs are at y < 36
 GX_D, GX_NUT = 16.2, 22.0              # GX16: thread 15.5 measured; nut across the corners
 GX_Y, GX_Z = 64.0, 20.0                # clear of the table screw at y 49.5 (reachable from above) and of the UART plug
-PWR_D, PWR_NUT = 12.2, 16.0            # 12 V panel socket: PROVISIONAL, the user's socket is not measured yet
-PWR_Y, PWR_Z = 86.0, 21.0              # under the adapter's screw terminal
+# 12 V in: a DC-005 board jack (5.5 x 2.1, solder lugs, no thread; arduino.ua SKV158, the numbers are from the
+# drawing on its page). It lies on the wing in a cradle, its mouth at the wing's left edge: a lip under the
+# mouth, two posts beside its front, a wall behind it, a zip tie over it. The plug comes from the left.
+# Its three lugs reach 4.1 under it and hang through windows in the plate: the sleeve's on the middle line 7.5
+# behind the mouth, the centre pin's at 13.5, the switch lug down one side at 11, 4.8 off the middle line. The
+# side windows are cut on both sides, so the jack's hand does not matter, and the zip tie goes through them.
+JK_L, JK_W, JK_H = 14.2, 9.0, 11.0
+JK_AX = 6.5                            # the plug's axis over the jack's underside
+JK_CLR_L, JK_CLR_W = 0.4, 0.3
+JK_Z = 21.0                            # the jack's middle
+JK_LIP_T, JK_LIP_H = 1.5, 0.8          # the lip stays under a plug's body (11 across at most)
+JK_WALL, JK_WALL_H = 2.5, 8.0
+JK_POST_L = 4.5
+JK_Y1 = WING_Y1 - JK_LIP_T             # the jack's mouth
+JK_Y0 = JK_Y1 - JK_L - JK_CLR_L        # its back
+JK_LUG = 4.1
+JK_WIN_W = 2.5                         # middle window, half width: the lugs there are 3.5 wide at most
+JK_SIDE_W = (3.7, 6.6)                 # side windows, from the middle line: the lug at 4.4..5.2, then the zip tie
+JK_SIDE_U = (8.7, 13.3)                # ... and behind the mouth
 # cable anchor: a tab over the gap between the two boards; the bundle that comes down from the turret is tied
 # to it, so the half loop pulls on the tab and not on the plugs
 TAB_Y, TAB_Z1 = (45.0, 59.0), PCB_Z1 + 13.0
@@ -177,14 +199,27 @@ wing = wing.fuse([box(xp0, xp1, WING_LOW_Y0, WING_Y1, WING_Z0, PCB_Z0 + 0.01),
                   box(xp0, xp1, TAB_Y[0], TAB_Y[1], PCB_Z1 - 0.01, TAB_Z1)])
 A_HOLES = [(A_Y0 + A_L / 2 + sy * A_HX / 2, A_Z0 + A_W / 2 + sz * A_HZ / 2) for sy in (1, -1) for sz in (1, -1)]
 wing = wing.fuse([cyl_x(A_ST_R, -PCB_X, xp0 + 0.01, y, z) for y, z in A_HOLES])
-plate = plate.fuse(wing)
+# the 12 V jack's cradle
+jw = JK_W / 2 + JK_CLR_W / 2
+cradle = [box(xp0 - JK_LIP_H, xp0 + 0.01, JK_Y1, WING_Y1, JK_Z - jw - JK_WALL, JK_Z + jw + JK_WALL),            # lip
+          box(xp0 - JK_WALL_H, xp0 + 0.01, JK_Y0 - JK_WALL, JK_Y0, JK_Z - jw - JK_WALL, JK_Z + jw + JK_WALL)]   # back wall
+cradle += [box(xp0 - JK_WALL_H, xp0 + 0.01, JK_Y1 - JK_POST_L, JK_Y1, JK_Z + sg * jw, JK_Z + sg * (jw + JK_WALL))
+           if sg > 0 else
+           box(xp0 - JK_WALL_H, xp0 + 0.01, JK_Y1 - JK_POST_L, JK_Y1, JK_Z - jw - JK_WALL, JK_Z - jw) for sg in (1, -1)]
+plate = plate.fuse(wing).fuse(cradle)
 pcuts = [cyl_x(1.1, -PCB_X - 1, -PAD_X + 1, *uv(u, v)) for u, v in HOLES]          # M2.5 self-tapping
 pcuts += [cyl_x(1.7, -PAD_X - PL_T - 1, -PAD_X + 1, sg * SCR_Y, SCR_Z) for sg in (1, -1)]
 # a window between the standoffs: air for the board's underside, less to print
 pcuts.append(box(-PAD_X - PL_T - 1, -PAD_X + 1, uv(56.0, 0)[0], uv(9.0, 0)[0], PCB_Z0 + 9, SCR_Z - 6))
 pcuts.append(box(-PAD_X - PL_T - 1, -PAD_X + 1, uv(56.0, 0)[0], uv(9.0, 0)[0], SCR_Z + 6, PCB_Z1 - 9))
 pcuts += [cyl_x(1.1, -PCB_X - 1, xp1 + 1, y, z) for y, z in A_HOLES]                # M2.5 self-tapping
-pcuts += [cyl_x(GX_D / 2, xp0 - 1, xp1 + 1, GX_Y, GX_Z), cyl_x(PWR_D / 2, xp0 - 1, xp1 + 1, PWR_Y, PWR_Z)]
+pcuts.append(cyl_x(GX_D / 2, xp0 - 1, xp1 + 1, GX_Y, GX_Z))
+# the jack's lugs: a window under it from behind the posts to the back wall, and a notch in the wall for the
+# centre pin's lug, which comes out of the jack's back
+pcuts += [box(xp0 - 0.01, xp1 + 1, JK_Y0, JK_Y1 - 6.0, JK_Z - JK_WIN_W, JK_Z + JK_WIN_W),
+          box(xp0 - 4.0, xp1 + 1, JK_Y0 - JK_WALL - 1, JK_Y0 + 0.01, JK_Z - JK_WIN_W, JK_Z + JK_WIN_W)]
+pcuts += [box(xp0 - 0.01, xp1 + 1, JK_Y1 - JK_SIDE_U[1], JK_Y1 - JK_SIDE_U[0],
+              *sorted((JK_Z + sg * JK_SIDE_W[0], JK_Z + sg * JK_SIDE_W[1]))) for sg in (1, -1)]
 # way through for the 12 V pair from the socket's tails (behind the plate) up to the adapter's screw terminal
 pcuts.append(box(xp0 - 1, xp1 + 1, A_Y1 - 24.5, A_Y1 - 17.5, A_Z0 - 9.0, A_Z0 - 4.0))
 
@@ -247,11 +282,14 @@ def socket(y, z, d, nut, out, back):
 
 
 gx = socket(GX_Y, GX_Z, GX_D, GX_NUT, 10.0, 14.0)
-pw = socket(PWR_Y, PWR_Z, PWR_D, PWR_NUT, 3.0, 16.0)
+pw = Part.makeCompound([box(xp0 - JK_H, xp0, JK_Y1 - JK_L, JK_Y1, JK_Z - JK_W / 2, JK_Z + JK_W / 2),
+                        box(xp0 - 0.01, xp0 + JK_LUG, JK_Y1 - 13.9, JK_Y1 - 13.1, JK_Z - 1.75, JK_Z + 1.75),
+                        box(xp0 - 0.01, xp0 + JK_LUG, JK_Y1 - 7.9, JK_Y1 - 7.1, JK_Z - 1.5, JK_Z + 1.5),
+                        box(xp0 - 5.0, xp0 + JK_LUG, JK_Y1 - 12.5, JK_Y1 - 9.5, JK_Z - 5.2, JK_Z - 4.4)])
 show("TableSocket", gx, "GX16 socket, 4 pins, female: the scanner table's motor (bought), dummy")
-show("PowerSocket", pw, "12 V panel socket (bought), dummy - size provisional")
+show("PowerSocket", pw, "12 V jack, DC-005, 5.5 x 2.1 (bought), dummy")
 skeep = Part.makeCompound([cyl_x(10.0, xp0 - 60.0, xp1 + 22.0, GX_Y, GX_Z),                # plug + lead out, tails in
-                           cyl_x(PWR_NUT / 2, xp0 - 45.0, xp1 + 22.0, PWR_Y, PWR_Z)])
+                           Part.makeCylinder(5.5, 55.0, V(xp0 - JK_AX, WING_Y1 + 0.01, JK_Z), V(0, 1, 0))])   # 12 V plug
 show("SocketKeepOut", skeep, "Sockets: room for the plugs behind the arm and the tails inside (check only)", vis=False)
 
 # ---------------------------------------------------------------- colours / save ---
@@ -290,14 +328,17 @@ for a in mine:
     for b, s in list(static.items()) + [(k, v) for k, v in mine.items() if k > a]:
         if {a, b} in ({"SkrPico", "SkrKeepOut"}, {"SkrPlate", "SkrKeepOut"}, {"ServoAdapter", "ServoAdapterKeepOut"},
                       {"SkrPlate", "ServoAdapterKeepOut"}, {"TableSocket", "SocketKeepOut"}, {"PowerSocket", "SocketKeepOut"},
-                      {"SkrPlate", "TableSocket"}, {"SkrPlate", "PowerSocket"}, {"SkrPlate", "SocketKeepOut"}):
-            continue   # a board is its own keep-out; the standoffs go through the solder layer; sockets sit in the plate
+                      {"SkrPlate", "TableSocket"}, {"SkrPlate", "SocketKeepOut"}):
+            continue   # a board is its own keep-out; the standoffs go through the solder layer; the GX16 is in its hole
         v = mine[a].common(s).Volume
         if v > 0.01:
             bad += 1
             print(f"  overlap {a} x {b}: {v:.1f} mm3")
 if not bad:
     print("  none")
+pw_m = pw.mirror(V(0, 0, JK_Z), V(0, 0, 1))      # a jack of the other hand: its switch lug on the other side
+print(f"12 V jack in its cradle: overlap {plate.common(pw).Volume:.2f} mm3, other hand {plate.common(pw_m).Volume:.2f} mm3; "
+      f"plug to the plate {skeep.Shapes[1].distToShape(plate)[0] if hasattr(skeep, 'Shapes') else skeep.SubShapes[1].distToShape(plate)[0]:.2f} mm")
 gap = {a: min(mine[a].distToShape(static[b])[0] for b in ("LimitCollarFront", "EndstopJ1", "BaseHousing"))
        for a in ("SkrPlate", "SkrKeepOut")}
 print("gap to the housing, the J1 board and the collar's front half: " + ", ".join(f"{a} {d:.2f} mm" for a, d in gap.items()))
