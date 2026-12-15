@@ -1008,18 +1008,43 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
   function post(path, body) {
     return fetch(API + path, { method: 'POST', body: body || '' }).catch(() => {});
   }
+  // grblHAL's error and alarm numbers in words (grbl/errors.h, grbl/alarms.h), said the way they come up on this arm
+  const ERR = {
+    1: 'команда має починатися з літери', 2: 'число записане неправильно', 3: 'невідома $-команда або зараз вона неможлива',
+    4: "від'ємне значення там, де воно неможливе", 5: 'хомінг вимкнено в налаштуваннях: $22=0',
+    7: "налаштування не читаються з пам'яті", 8: 'команда працює лише в стані Idle',
+    9: 'заблоковано тривогою або рухом: спершу $X або дочекайтесь зупинки', 10: "м'які межі потребують увімкненого хомінгу",
+    11: 'рядок задовгий', 14: 'рядок задовгий',
+    15: "ціль джогу поза ходом суглоба або кут між ланками виходить за 30…140°", 16: 'неправильна команда джогу',
+    18: 'плату перезапущено', 20: 'непідтримувана G- або M-команда', 22: 'не задано подачу F',
+    24: 'дві команди в рядку претендують на ті самі осі', 26: 'команді потрібні осі, а їх у рядку немає',
+    33: 'недосяжна ціль руху', 36: 'у рядку зайві слова', 39: 'значення поза допустимими межами',
+    45: "натиснутий кінцевик: від'їдьте від нього джогом", 46: 'спершу потрібен хомінг ($H)',
+    50: 'аварійний стоп активний', 51: 'несправність драйвера двигуна', 52: 'значення налаштування поза межами',
+    53: 'це налаштування вимкнене в цій прошивці', 55: 'неправильний порядок осей хомінгу ($44–$47)',
+    79: 'аварійний стоп або критична подія: зніміть E-stop, потім скидання (Ctrl-X) і $X',
+  };
+  const ALM = {
+    1: 'спрацював кінцевик під час руху, позицію втрачено: $X і хомінг', 2: "ціль за м'якою межею або кут між ланками поза 30…140°",
+    3: 'скидання під час руху, позицію могло бути втрачено', 6: 'хомінг перервано скиданням',
+    8: 'хомінг: кінцевик не відпустив після від\'їзду', 9: 'хомінг: кінцевик не знайдено в межах ходу',
+    10: 'аварійний стоп', 11: 'потрібен хомінг ($H)', 12: "кінцевик натиснутий: $X і від'їхати джогом",
+    17: 'перевантаження суглоба (StallGuard) або несправність драйвера', 18: 'хомінг не вдався',
+  };
+  const explain = t => (t || '').replace(/error:(\d+)/, (m, n) => ERR[n] ? `${m} — ${ERR[n]}` : m)
+    .replace(/ALARM:(\d+)/, (m, n) => ALM[n] ? `${m} — ${ALM[n]}` : m);
   function liveStatus(d) {
     const sec = el('livesec'), state = el('lvstate');
     sec.hidden = false;
     live.mpos = d.connected && d.mpos && d.mpos.length >= 3 ? d.mpos : null;
     const stt = d.connected ? (d.status || '…') : 'плата не відповідає';
-    state.textContent = (d.sim ? 'симуляція · ' : '') + (d.alarm ? `${stt} · ${d.alarm}` : stt);
+    state.textContent = (d.sim ? 'симуляція · ' : '') + (d.alarm ? `${stt} · ${explain(d.alarm)}` : stt);
     state.className = 'pill ' + (!d.connected ? 'off' : /^(Alarm|Door|Hold)/.test(stt) ? 'bad' : 'run');
     ['X', 'Y', 'Z'].forEach(a => el('lv' + a).classList.toggle('on', !!d.pins && d.pins.includes(a)));
     el('lvpos').textContent = live.mpos ? live.mpos.map(v => v.toFixed(1)).join('  ') : '—';
     el('lvsg').textContent = d.sg ? d.sg.slice(0, 4).map(v => v ?? '–').join('  ') : '—';
     const con = d.console || [];
-    el('lvmsg').textContent = con.length ? con[con.length - 1] : '';
+    el('lvmsg').textContent = con.length ? explain(con[con.length - 1]) : '';
     // after the firmware's own homing machine zero is the + trip point of J1..J3: the pose ties itself
     if (live.mpos && live.was === 'Home' && /^Idle/.test(stt) && !d.alarm) {
       stopDemo(); liveClear();
