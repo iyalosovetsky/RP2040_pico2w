@@ -243,9 +243,10 @@ static bool st3215_read (uint8_t id, uint8_t addr, uint8_t len, uint8_t *out)
     return true;
 }
 
-// No reply to a status query: tell a dead line from a silent servo. TX and RX are joined on the bus, so with the
-// receiver left on while sending, our own bytes come straight back if both pins and the joint between them are
-// good. 0x55 0xAA 0x33 0xCC is not a packet header: a servo on the bus ignores it.
+// No reply to a status query: tell a dead line from a silent servo. Where TX and RX are joined on the bus (no
+// adapter board), our own bytes come straight back with the receiver left on while sending, if both pins and
+// the joint between them are good. 0x55 0xAA 0x33 0xCC is not a packet header: a servo on the bus ignores it.
+// Then the pins themselves, driven as plain outputs: this is what showed GPIO0 dead on the arm's board.
 #ifndef ST3215_RX_GPIO
 #define ST3215_RX_GPIO 1
 #endif
@@ -257,7 +258,7 @@ static void st3215_diagnose (uint8_t id)
 {
     static const uint8_t probe[4] = { 0x55, 0xAA, 0x33, 0xCC };
 
-    char buf[128];
+    char buf[160];
     uint8_t got = 0, match = 0;
     uint32_t start;
     bool idle_high = gpio_get(ST3215_RX_GPIO);
@@ -295,6 +296,7 @@ static void st3215_diagnose (uint8_t id)
     // The same question without the UART: drive the TX pin as a plain output and look at both pins.
     // The line is held low for 1 ms, which a servo takes for a break and ignores.
     bool tx_lo, rx_lo, tx_hi, rx_hi, rx_dn, rx_up;
+    gpio_function_t tx_fn = gpio_get_function(ST3215_TX_GPIO), rx_fn = gpio_get_function(ST3215_RX_GPIO);
 
     gpio_set_function(ST3215_TX_GPIO, GPIO_FUNC_SIO);
     gpio_set_dir(ST3215_TX_GPIO, GPIO_OUT);
@@ -322,12 +324,16 @@ static void st3215_diagnose (uint8_t id)
     hal.delay_ms(1, NULL);
     rx2_lo = gpio_get(ST3215_RX_GPIO); tx2_lo = gpio_get(ST3215_TX_GPIO);
     gpio_set_dir(ST3215_RX_GPIO, GPIO_IN);
-    gpio_set_function(ST3215_RX_GPIO, GPIO_FUNC_UART);
-    gpio_set_function(ST3215_TX_GPIO, GPIO_FUNC_UART);
+    gpio_set_function(ST3215_RX_GPIO, rx_fn);
+    gpio_set_function(ST3215_TX_GPIO, tx_fn);
     hal.delay_ms(1, NULL);
     st3215_uart.reset_read_buffer();
 
-    strcpy(buf, "ST3215 pins: TX driven low reads ");
+    strcpy(buf, "ST3215 pins (TX GPIO");
+    strcat(buf, uitoa(ST3215_TX_GPIO));
+    strcat(buf, ", RX GPIO");
+    strcat(buf, uitoa(ST3215_RX_GPIO));
+    strcat(buf, "): TX driven low reads ");
     strcat(buf, tx_lo ? "1" : "0");
     strcat(buf, ", RX then ");
     strcat(buf, rx_lo ? "1" : "0");

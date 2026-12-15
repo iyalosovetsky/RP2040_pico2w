@@ -104,6 +104,15 @@
 //#define PWM_SERVO_ENABLE        1 // Enable M280 PWM servo support, requires at least one PWM capable auxiliary output.
 //#define BLTOUCH_ENABLE          1 // Enable M401/M402 BLTouch support. Requires and claims one auxiliary PWM servo output.
 #define ST3215_ENABLE           1 // Enable M101 support for a Feetech/Waveshare ST3215 serial bus servo on a dedicated hardware UART (default: UART0, GPIO0/GPIO1). See st3215.c for wiring notes and ST3215_STREAM/ST3215_BAUDRATE/ST3215_ID_DEFAULT overrides.
+// GPIO0 (UART0 TX) of this SKR Pico is dead - driven low it still reads high (st3215.c's line test, 2026-12-15).
+// The servo is therefore on the driver's PIO serial port (stream 2): TX on the RGB header's data pin, RX on GPIO1,
+// which still works. On a board with a good GPIO0 take these five lines out and it is UART0 on GPIO0/GPIO1 again.
+#define SERIAL2_PORT            1 // PIO based
+#define UART_2_TX_PIN           24 // RGB header, data pin
+#define UART_2_RX_PIN           1  // UART header, RX
+#define ST3215_STREAM           2
+#define ST3215_TX_GPIO          UART_2_TX_PIN
+#define ST3215_RX_GPIO          UART_2_RX_PIN
 #if ROBOT_ARM
 #define ST3215_GRIPPER_ENABLE   1 // M102 open / M103 close the gripper (ST3215 id ST3215_ID_DEFAULT) to $455/$456.
 #define ARM_GUARD_ENABLE        1 // Overload guard on the joints from TMC2209 StallGuard4, |SG: in the status report, $457/$458. See arm_guard.c.
