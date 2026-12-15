@@ -113,10 +113,15 @@ A_Z0 = A_Z1 - A_W
 A_ST_R = 3.0
 # the wing under the adapter: the table's GX16 socket (its plug goes in from behind) and the 12 V jack
 WING_Y1 = A_Y1 + 2.0
-WING_Z0 = FL_T + 2.0                   # 2 mm over the table flange
+# Measured on the arm (the user, 2026-12-16): 16 mm of room under the plate's lower edge at the wing, where the
+# model has 19 down to the flange - the plate sits about 3 lower on the arm than here (the cradles' 26 against
+# 24 above it say the same). The wing comes down 14, which leaves 2 on the arm.
+WING_ROOM = 16.0
+WING_Z0 = PCB_Z0 - (WING_ROOM - 2.0)
 WING_LOW_Y0 = 50.0                     # below the SKR's level the wing starts here: the endstop plugs are at y < 36
 GX_D, GX_NUT = 16.2, 22.0              # GX16: thread 15.5 measured; nut across the corners
-GX_Y, GX_Z = 64.0, 20.0                # clear of the table screw at y 49.5 (reachable from above) and of the UART plug
+GX_Y, GX_Z = 68.0, 23.0                # clear of the table screw at y 49.5 (reachable from above) and of the UART plug;
+                                       # the nut's corners stay 2 inside the wing's lower edge
 # 12 V in: a DC-005 board jack (5.5 x 2.1, solder lugs, no thread; arduino.ua SKV158, the numbers are from the
 # drawing on its page). It lies on the wing in a cradle, its mouth at the wing's left edge: a lip under the
 # mouth, two posts beside its front, a wall behind it, a zip tie over it. The plug comes from the left.

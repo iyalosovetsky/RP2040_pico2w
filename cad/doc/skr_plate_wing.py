@@ -11,7 +11,7 @@ def rect(y0, y1, z0, z1, **k):
 rect(-64, 80, 0, 5, fc="#c9c4b8", ec="#8a857a", lw=1)
 ax.text(X(44), 2.5, "фланець основи", fontsize=8, va="center", ha="left", color="#555", zorder=9)
 # plate outline
-pl = [(-25,24),(-25,94),(59,94),(59,80),(106,80),(106,7),(50,7),(50,24)]
+pl = [(-25,24),(-25,94),(59,94),(59,80),(106,80),(106,10),(50,10),(50,24)]
 ax.add_patch(Polygon([(X(y), z) for y, z in pl], closed=True, fc="#dfe6ee", ec="#3a6ea5", lw=2, zorder=1))
 ax.text(X(106), 5.8, "пластина skr_plate з новим лівим крилом", fontsize=9, color="#3a6ea5", ha="left", va="top")
 # SKR Pico
@@ -33,8 +33,8 @@ ax.text(X(88), 73, "порти серви", color="w", fontsize=7.5, ha="center"
 rect(67, 75, 76, 79, fc="#444", ec="w", lw=.8, zorder=3); ax.text(X(71), 73.5, "TX RX GND", color="w", fontsize=6.5, ha="center", va="top", zorder=4)
 rect(79.5, 87, 46.5, 54.5, fc="#5cae5c", ec="k", lw=.8, zorder=3); ax.text(X(83.2), 56, "12 В", color="w", fontsize=7.5, ha="center", va="bottom", zorder=4)
 # sockets
-ax.add_patch(Circle((X(64), 20), 9.8, fc="#b9bec6", ec="k", lw=1.2, zorder=3)); ax.add_patch(Circle((X(64), 20), 6, fc="#555", ec="k", zorder=4))
-ax.text(X(71), 31.5, "GX16 «мама»\nстолик", fontsize=8.5, ha="center", va="bottom", zorder=5)
+ax.add_patch(Circle((X(68), 23), 9.8, fc="#b9bec6", ec="k", lw=1.2, zorder=3)); ax.add_patch(Circle((X(68), 23), 6, fc="#555", ec="k", zorder=4))
+ax.text(X(75), 34.5, "GX16 «мама»\nстолик", fontsize=8.5, ha="center", va="bottom", zorder=5)
 rect(90.3, 104.5, 16.5, 25.5, fc="#333", ec="k", lw=1.2, zorder=4)
 for y0, y1, z0, z1 in ((100, 104.5, 25.65, 28.15), (100, 104.5, 13.85, 16.35), (87.4, 89.9, 13.85, 28.15), (104.5, 106, 13.85, 28.15)):
     rect(y0, y1, z0, z1, fc="#3a6ea5", ec="none", zorder=3)
@@ -57,7 +57,7 @@ def wire(pts, c, ls="-", lab=None, lw=2.2):
     ax.plot([X(p[0]) for p in pts], [p[1] for p in pts], color=c, ls=ls, lw=lw, zorder=6, solid_capstyle="round", label=lab)
 wire([(93, 21), (86, 24), (83, 34), (83, 40.5), (83, 47)], "#d62728", lab="12 В: гніздо → клема плати серви (через вікно)")
 wire([(93, 21), (84, 10), (70, 9.5), (52, 14), (52, 28.5), (20, 26), (-19, 28.5), (-30, 22), (-40, 26)], "#d62728", "--", "12 В: гніздо → POWER, за пластиною, дві стяжки")
-wire([(64, 20), (56, 40), (54, 80), (52, 87.5), (40, 87.5), (33, 87.5), (33, 84)], "#1f77b4", "--", "столик: GX16 → роз'єм E0 (замість мотора J4)")
+wire([(68, 23), (56, 40), (54, 80), (52, 87.5), (40, 87.5), (33, 87.5), (33, 84)], "#1f77b4", "--", "столик: GX16 → роз'єм E0 (замість мотора J4)")
 wire([(73, 79), (73, 84), (60, 84), (48, 70), (46, 65)], "#2ca02c", lab="RX адаптера → IO1")
 wire([(69, 79), (69, 82.5), (60.5, 82.5), (60.5, 40), (47, 17), (0, 17), (0, 28)], "#ff7f0e", lab="TX адаптера → RGB (GPIO24), + GND")
 wire([(94, 80), (94, 92), (60, 99), (52, 104)], "#9467bd", lab="кабель серви → у джгут і вгору по руці")
