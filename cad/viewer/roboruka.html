@@ -75,6 +75,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
 .pad .padstep button { padding: 2px 9px; font-size: 12.5px; } .pad .padstep i { font-style: normal; font-size: 12.5px; color: var(--muted); }
 .pad button.no { border-color: var(--bad); color: var(--bad); }
 #lvmsg:empty { display: none; }
+#lvmsg { white-space: pre; max-height: 11.5em; overflow-y: auto; font-size: 12px; line-height: 1.45; }
 .lamps { display: inline-flex; gap: 6px; align-items: center; }
 .lamp { font-family: var(--font-mono); font-size: 12px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
 .lamp.on { background: var(--bad); border-color: var(--bad); color: #fff; }
@@ -155,6 +156,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
         <button id="lvhome" title="Хомінг: J2 і J3 разом угору-назад до кінцевиків, потім J1 до +. Після нього діють межі ходу">$H</button>
       </div>
       <div class="kv"><span>Навантаження SG</span><span id="lvsg">—</span></div>
+      <div class="kv"><span>Серво ST3215</span><span id="lvservo">—</span></div>
       <code class="g" id="lvmsg"></code>
       <p class="small" id="lvhint">Плата на зв'язку. Виставте повзунками позу справжньої руки і натисніть «Прив'язати позу».</p>
     </section>
@@ -1044,7 +1046,14 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
     el('lvpos').textContent = live.mpos ? live.mpos.map(v => v.toFixed(1)).join('  ') : '—';
     el('lvsg').textContent = d.sg ? d.sg.slice(0, 4).map(v => v ?? '–').join('  ') : '—';
     const con = d.console || [];
-    el('lvmsg').textContent = con.length ? explain(con[con.length - 1]) : '';
+    el('lvservo').textContent = d.servo == null ? '—' : d.servo.toFixed(1) + '°';
+    // the last replies of the board, newest at the bottom; kept scrolled down unless the user scrolled up
+    const msg = el('lvmsg'), txt = con.slice(-8).map(explain).join('\n');
+    if (msg.textContent !== txt) {
+      const down = msg.scrollHeight - msg.scrollTop - msg.clientHeight < 8;
+      msg.textContent = txt;
+      if (down) msg.scrollTop = msg.scrollHeight;
+    }
     // after the firmware's own homing machine zero is the + trip point of J1..J3: the pose ties itself
     if (live.mpos && live.was === 'Home' && /^Idle/.test(stt) && !d.alarm) {
       stopDemo(); liveClear();

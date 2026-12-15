@@ -47,7 +47,7 @@ class Link(threading.Thread):
         self.rt = collections.deque()             # real-time bytes, sent at once
         self.console = collections.deque(maxlen=60)
         self.state = dict(connected=False, status="", naxes=0, mpos=[], has_wpos=False, wpos=[], feed=0.0,
-                          speed=0.0, alarm=None, wcs=None, pins="", sg=None)
+                          speed=0.0, alarm=None, wcs=None, pins="", sg=None, servo=None)
         self.wco = None
         self.pending = None                       # (line, sent at)
         self.jog = None                           # a jog line waiting for the cancel before it to take
@@ -77,7 +77,7 @@ class Link(threading.Thread):
     # ---- the link itself ----
     def parse_status(self, text):
         f = text.strip("<>").split("|")
-        st = dict(status=f[0], pins="", sg=None)
+        st = dict(status=f[0], pins="", sg=None, servo=None)
         for part in f[1:]:
             k, _, v = part.partition(":")
             if k in ("MPos", "WPos"):
@@ -94,6 +94,11 @@ class Link(threading.Thread):
                 st["pins"] = v
             elif k == "SG":
                 st["sg"] = [None if x == "-" else int(x) for x in v.split(",")]
+            elif k == "ST3215":
+                try:
+                    st["servo"] = float(v)
+                except ValueError:
+                    pass
         if "mpos" in st and self.wco:
             st["wpos"] = [round(m - w, 3) for m, w in zip(st["mpos"], self.wco)]
             st["has_wpos"] = True
