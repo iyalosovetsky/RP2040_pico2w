@@ -144,6 +144,10 @@ TAB_Y, TAB_Z1 = (45.0, 59.0), PCB_Z1 + 14.0
 # 2026-12-15). Each lead is bent back over its plug and laid along the rail, in the 5 mm between the rail and
 # the plugs, and a zip tie beside every plug holds what has gathered there: through a slot just over the PCB's
 # edge and over the rail's top, in a notch. The rail's top is 3.5 under the J1 flag, which sweeps over it.
+# Measured on the arm (the user, 2026-12-16), up from the PCB's top edge: the motor cradles' underside 26 (24 in
+# the model), the headers' tops 3, a plug with the start of its lead about 13 - which leaves 13 for the bend -
+# and the J1 flag 3-4 lower than the cradles. So the rail's top, 14 up, has more room under the flag on the arm
+# than in the model, and a lead bent over at its plug peaks about 18 up, 8 under the cradles.
 RAIL_Z1 = TAB_Z1
 MOTOR_U = {"E0": 13.0, "X": 26.2, "Y": 39.3, "Z": 52.5}          # plug middles from the Pi-header edge (pinout)
 RAIL_TIES = [B_L / 2 - u for u in (6.0, 19.6, 32.8, 45.9, 60.5)]   # between the plugs and past the outer two
