@@ -215,8 +215,10 @@ button.no { border-color: var(--bad); color: var(--bad); }
           <button id="tblzero" title="Теперішнє положення стола стає нулем">Нуль</button>
         </div>
         <div class="kv"><span>Від нуля</span><span id="tbltot">—</span>
-          <span>Стіл від осі J1</span><span><input class="num" id="tbld" type="number" min="150" max="900" step="10" value="350" aria-label="Центр стола від осі J1, мм"> мм</span>
+          <span>Стіл, X · Y</span><span><input class="num" id="tblx" type="number" min="-900" max="900" step="10" value="350" title="Центр стола: вперед від осі J1, мм" aria-label="Центр стола вперед від осі J1, мм"> <input class="num" id="tbly" type="number" min="-900" max="900" step="10" value="0" title="Центр стола: ліворуч від осі J1, мм" aria-label="Центр стола ліворуч від осі J1, мм"> мм</span>
+          <span>Стіл від осі J1</span><span id="tblr">—</span>
           <span>Скло → центр стола</span><span id="tbldist">—</span></div>
+        <p class="small">Стіл можна перетягнути мишею просто на сцені або задати числами: X вперед, Y ліворуч.</p>
         <p class="small" id="tblhint"></p>
       </div>
       <div class="pad" role="group" aria-label="Кисть: рух інструмента по осях">
@@ -564,7 +566,7 @@ button.no { border-color: var(--bad); color: var(--bad); }
   const tblMark = new THREE.Mesh(new THREE.BoxGeometry(TBL_R - 20, 6, 0.8), M.finger); tblMark.position.set((TBL_R - 20) / 2 + 12, 0, TBL_TOP + 0.4);
   tblTop.add(tblMark, tblCyl(4, 0.8, TBL_TOP, M.finger));
   const tableG = grp(tblCyl(70, TBL_TOP - 16.5, 0, M.print), tblTop);
-  tag(tableG, 'Поворотний стіл 290 мм (зі старого стенда сканера): мотор стола під\'єднано до драйвера E0 замість J4, через GX16 на крилі. Риска показує кут від нуля', 'tool');
+  tag(tableG, 'Поворотний стіл 290 мм (зі старого стенда сканера): мотор стола під\'єднано до драйвера E0 замість J4, через GX16 на крилі. Риска показує кут від нуля. Тягніть мишею, щоб пересунути стіл на сцені', 'tool');
   root.add(tableG);
 
   // tools: clamps from the CAD, tool bodies as simple shapes (not in the CAD); clamp frame = tool axis Z
@@ -627,12 +629,14 @@ button.no { border-color: var(--bad); color: var(--bad); }
     table: { n: 'стіл', set: { 103: 8.8889, 113: 3600, 123: 120, 143: 1000 } },    // direct drive: 200 x 16 / 360; 10 rpm; 42BYGH34 at 1 A
   };
   // ang: the table's angle from its zero, deg, not wrapped; to: where the model's table is turning to; f: deg/s;
-  // zero: the board's A at the table's zero; d: the table's centre from the J1 axis, mm
+  // zero: the board's A at the table's zero; x, y: the table's centre on the desk from the J1 axis, mm (x forward, y left)
   // m: how a board's table is turned - 'own' by itself (M104, arm_table.c) or 'plan' as axis A in grbl's planner
-  const tbl = { ang: 0, to: null, f: 18, zero: 0, d: 350, t: 0, m: 'own', jog: false };
+  const tbl = { ang: 0, to: null, f: 18, zero: 0, x: 350, y: 0, t: 0, m: 'own', jog: false };
   const TBL_KEY = 'roboruka.table';
-  try { const t0 = JSON.parse(localStorage.getItem(TBL_KEY)); ['zero', 'd', 'f'].forEach(k => { if (t0 && Number.isFinite(t0[k])) tbl[k] = t0[k]; }); if (t0 && t0.m === 'plan') tbl.m = 'plan'; } catch (e) { /* nothing kept */ }
-  const tblSave = () => { try { localStorage.setItem(TBL_KEY, JSON.stringify({ zero: tbl.zero, d: tbl.d, f: tbl.f, m: tbl.m })); } catch (e) { /* private mode */ } };
+  try { const t0 = JSON.parse(localStorage.getItem(TBL_KEY)); ['zero', 'x', 'y', 'f'].forEach(k => { if (t0 && Number.isFinite(t0[k])) tbl[k] = t0[k]; }); if (t0 && t0.m === 'plan') tbl.m = 'plan';
+    if (t0 && !Number.isFinite(t0.x) && Number.isFinite(t0.d)) tbl.x = t0.d;      // kept by an older page: only the distance ahead
+  } catch (e) { /* nothing kept */ }
+  const tblSave = () => { try { localStorage.setItem(TBL_KEY, JSON.stringify({ zero: tbl.zero, x: tbl.x, y: tbl.y, f: tbl.f, m: tbl.m })); } catch (e) { /* private mode */ } };
   ids.forEach(id => st[id] = +el(id).value);
   // the page starts in the pose it was last left in (set by hand, or the tied arm's): with no homing yet that is
   // the pose the arm is most likely still in, so tying it again is one click
@@ -758,7 +762,7 @@ button.no { border-color: var(--bad); color: var(--bad); }
     el('gc').textContent = `G1 X${st.j1.toFixed(1)} Y${st.j2.toFixed(1)} Z${st.j3.toFixed(1)} A${(tool === 'scan' ? tbl.ang : st.j4).toFixed(1)} F900${tcmd}`;
   }
   function tblShow() {
-    tableG.position.x = tbl.d; tblTop.rotation.z = rad(tbl.ang);
+    tableG.position.set(tbl.x, tbl.y, 0); tblTop.rotation.z = rad(tbl.ang);
     if (tool !== 'scan') return;
     gcShow();
     const w = ((tbl.ang % 360) + 360) % 360;
@@ -766,14 +770,16 @@ button.no { border-color: var(--bad); color: var(--bad); }
     const rpm = live.mpos && live.table ? live.table.rpm : 0;
     el('tbltot').textContent = `${tbl.ang.toFixed(1)}° (${(tbl.ang / 360).toFixed(2)} об.)` + (rpm ? ` · ${rpm.toFixed(1)} об/хв` : '');
     const p = toolXYZ(st);
-    el('tbldist').textContent = Math.hypot(p[0] - tbl.d, p[1], p[2] - TBL_TOP).toFixed(0) + ' мм';
+    el('tbldist').textContent = Math.hypot(p[0] - tbl.x, p[1] - tbl.y, p[2] - TBL_TOP).toFixed(0) + ' мм';
+    el('tblr').textContent = `${Math.hypot(tbl.x, tbl.y).toFixed(0)} мм, J1 ${(Math.atan2(tbl.y, tbl.x) * 180 / Math.PI).toFixed(0)}°`;
   }
   // the block under the sliders and the note about the board's A settings: shown, hidden and worded
   function tblUI() {
     const scan = tool === 'scan', k = aKind(), board = !!live.mpos, want = scan ? 'table' : 'j4';
     el('rowt').hidden = !scan; tableG.visible = scan;
     document.querySelectorAll('[data-tblf]').forEach(x => x.classList.toggle('on', +x.dataset.tblf === tbl.f));
-    el('tbld').value = tbl.d;
+    if (document.activeElement !== el('tblx')) el('tblx').value = tbl.x;
+    if (document.activeElement !== el('tbly')) el('tbly').value = tbl.y;
     const own = tblOwn(), fw = !board || !!live.table;
     document.querySelectorAll('[data-tblm]').forEach(x => { x.classList.toggle('on', (x.dataset.tblm === 'own') === own); x.disabled = x.dataset.tblm === 'own' && !fw; });
     el('tblhint').textContent = !board ? 'Без плати кнопки крутять стіл лише в моделі.'
@@ -795,6 +801,13 @@ button.no { border-color: var(--bad); color: var(--bad); }
   }
   // where the board says the table is: its own report (axis A plus what M104 turned), or with an older firmware axis A
   const tblAt = () => live.table ? live.table.angle : live.mpos[3];
+  // put the table's centre at x, y on the desk, kept 150..900 mm from the J1 axis (nearer it stands in the base)
+  function tblPlace(x, y) {
+    let r = Math.hypot(x, y);
+    if (r < 1) { x = 150; y = 0; r = 150; }
+    const k = Math.min(900, Math.max(150, r)) / r;
+    tbl.x = Math.round(x * k); tbl.y = Math.round(y * k);
+  }
   const noGo = b => { if (b) { b.classList.add('no'); setTimeout(() => b.classList.remove('no'), 400); } };
   // a board's table turns by itself (M104) if that is chosen and the firmware has it; otherwise as planner axis A
   const tblOwn = () => tbl.m === 'own' && (!live.mpos || !!live.table);
@@ -1127,6 +1140,34 @@ button.no { border-color: var(--bad); color: var(--bad); }
     else if (d.b === 2 && u) setOp(u, 1);
     hover = u; showTip(ev);
   });
+  // ---- the scanner's table is dragged over the desk with the left button ----
+  // Caught on the view, before the canvas: the orbit controls are switched off for as long as the table is held.
+  // The table follows the pointer in the horizontal plane through the point it was taken by, so it does not jump.
+  let tblUnit = null, drag = null;
+  tableG.traverse(m => { if (m.isMesh && m.userData.unit) tblUnit = m.userData.unit; });
+  const dragPl = new THREE.Plane(), dragPt = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+  view.addEventListener('pointerdown', ev => {
+    if (ev.button !== 0 || ev.target !== cv || tool !== 'scan' || pick(ev) !== tblUnit) return;
+    const hit = ray.intersectObject(tableG, true)[0];
+    if (!hit) return;
+    dragPl.setFromNormalAndCoplanarPoint(UP, hit.point);
+    const p = root.worldToLocal(hit.point.clone());
+    drag = { dx: tbl.x - p.x, dy: tbl.y - p.y, x: ev.clientX, y: ev.clientY, on: false };
+    controls.enabled = false;
+  }, true);
+  window.addEventListener('pointermove', ev => {
+    if (!drag) { if (ev.target === cv) cv.style.cursor = tool === 'scan' && hover && hover === tblUnit ? 'grab' : ''; return; }
+    if (!drag.on && Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) <= 5) return;      // a click selects, as on any part
+    drag.on = true; cv.style.cursor = 'grabbing'; tip.hidden = true;
+    const r = cv.getBoundingClientRect();
+    mouse.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(mouse, camera);
+    if (!ray.ray.intersectPlane(dragPl, dragPt)) return;                                     // looking along the desk
+    const p = root.worldToLocal(dragPt.clone());
+    tblPlace(p.x + drag.dx, p.y + drag.dy); tblUI(); tblShow();
+  });
+  const dragEnd = () => { if (!drag) return; if (drag.on) tblSave(); drag = null; controls.enabled = true; cv.style.cursor = ''; };
+  window.addEventListener('pointerup', dragEnd); window.addEventListener('pointercancel', dragEnd);
   // capture on the view so this runs before the orbit controls' own wheel zoom on the canvas
   view.addEventListener('wheel', ev => {
     if (!ev.shiftKey || ev.target !== cv) return;
@@ -1373,7 +1414,11 @@ button.no { border-color: var(--bad); color: var(--bad); }
     tbl.f = +b.dataset.tblf; tblSave(); tblUI();
     if (live.mpos && live.table && live.table.rpm) post('/api/gcode', `[M104 S${tblRpm()}]`);     // a table turning by itself takes the new speed at once
   }));
-  el('tbld').addEventListener('change', () => { const v = +el('tbld').value; if (v >= 150 && v <= 900) { tbl.d = v; tblSave(); } tblUI(); tblShow(); });
+  ['tblx', 'tbly'].forEach(id => el(id).addEventListener('change', () => {
+    const x = parseFloat(el('tblx').value), y = parseFloat(el('tbly').value);
+    if (Number.isFinite(x) && Number.isFinite(y)) { tblPlace(x, y); tblSave(); }
+    el(id).blur(); tblUI(); tblShow();
+  }));
   // the A driver's settings for what is plugged into it now; grbl takes settings only while idle and says so otherwise
   el('profset').addEventListener('click', () => {
     const pr = A_PROF[el('profset').dataset.want];
