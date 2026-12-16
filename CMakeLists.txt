@@ -79,6 +79,7 @@ if(AddMyPlugin)
     st3215.c
     rotary_table.c
     arm_guard.c
+    arm_table.c
     my_plugin.c
     boards/pico_cnc.c
     boards/flexihal2350.c
@@ -107,6 +108,7 @@ else()
     st3215.c
     rotary_table.c
     arm_guard.c
+    arm_table.c
     boards/pico_cnc.c
     boards/flexihal2350.c
     boards/btt_skr_pico_10.c
@@ -139,6 +141,9 @@ if(ROBOT_ARM)
     # (tools/arm_ik.py), grbl only sees joint angles.
     target_compile_definitions(grblHAL PUBLIC ROBOT_ARM=1)
     target_compile_definitions(grblHAL PUBLIC N_AXIS=4) # A uses the E0 driver, freed by dropping the rotary table.
+    # arm_table.c (M104) puts step pulses on the A driver from outside the planner: needs hal.stepper.output_step
+    # and claim_motor, which the driver only has with this.
+    target_compile_definitions(grblHAL PUBLIC STEP_INJECT_ENABLE=1)
     target_compile_definitions(grblHAL PUBLIC DEFAULT_DIR_SIGNALS_INVERT_MASK=0) # Set per joint with $3 once wired.
     # Limit switches: COM + NO to GND on X/Y/Z-STOP. The board pulls the inputs up and the driver reads a high input as
     # triggered, so NO switches need their axes inverted ($5). A (J4) has no switch: its empty input is inverted too, so it reads released.

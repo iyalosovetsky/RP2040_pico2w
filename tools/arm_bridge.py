@@ -14,6 +14,7 @@ Talks to grblHAL on the SKR Pico over its USB serial port and serves
 
     python3 tools/arm_bridge.py [--port /dev/ttyACM1] [--http 8765] [--bind 127.0.0.1]
     python3 tools/arm_bridge.py --sim [--http 8766]      # no board: joints that move in memory only
+    python3 tools/arm_bridge.py --sim --no-m104          # ... and a firmware without the table's M104
 
 Then open http://localhost:8765/ . Only one program can hold the serial port: close picocom first.
 The page can move the arm, so the server listens on this PC only unless --bind says otherwise.
@@ -23,6 +24,9 @@ page can be tried and tested with nothing connected.
 The status also carries "axis_a": what the A driver (E0) is set up for - $103 steps/deg, $113 deg/min,
 $123 deg/s^2, $143 mA - read when the port opens and kept current as those settings are written. A is J4
 or, with the scanner on the wrist, the turntable; the page tells the two apart by the steps per degree.
+"table" is the firmware's |TBL: field (arm_table.c): {"angle": degrees, "rpm": signed, 0 unless the table is
+turning on its own}; null with a firmware that has no M104. Lines in square brackets ([M104 P0] ...) are
+carried out by the board at once and in any state, so they go to the head of the line queue.
 """
 import argparse
 import collections
@@ -52,7 +56,8 @@ class Link(threading.Thread):
         self.rt = collections.deque()             # real-time bytes, sent at once
         self.console = collections.deque(maxlen=200)
         self.state = dict(connected=False, status="", naxes=0, mpos=[], has_wpos=False, wpos=[], feed=0.0,
-                          speed=0.0, alarm=None, wcs=None, pins="", sg=None, servo=None, grip=None, axis_a=None)
+                          speed=0.0, alarm=None, wcs=None, pins="", sg=None, servo=None, grip=None, axis_a=None,
+                          table=None)
         self.wco = None
         self.pending = None                       # (line, sent at)
         self.jog = None                           # a jog line waiting for the cancel before it to take
@@ -60,7 +65,9 @@ class Link(threading.Thread):
     # ---- called from the HTTP threads ----
     def push(self, lines):
         with self.lock:
-            self.queue.extend(lines)
+            now = [x for x in lines if x.startswith("[")]
+            self.queue.extend(x for x in lines if not x.startswith("["))
+            self.queue.extendleft(reversed(now))
         return len(lines)
 
     def realtime(self, b):
@@ -82,7 +89,7 @@ class Link(threading.Thread):
     # ---- the link itself ----
     def parse_status(self, text):
         f = text.strip("<>").split("|")
-        st = dict(status=f[0], pins="", sg=None, servo=None)
+        st = dict(status=f[0], pins="", sg=None, servo=None, table=None)
         for part in f[1:]:
             k, _, v = part.partition(":")
             if k in ("MPos", "WPos"):
@@ -102,6 +109,12 @@ class Link(threading.Thread):
             elif k == "ST3215":
                 try:
                     st["servo"] = float(v)
+                except ValueError:
+                    pass
+            elif k == "TBL":
+                try:
+                    a, r = (float(x) for x in v.split(","))
+                    st["table"] = dict(angle=a, rpm=r)
                 except ValueError:
                     pass
         if "mpos" in st and self.wco:
@@ -214,9 +227,12 @@ class Sim(threading.Thread):
     TRIP = ((-171.65, 171.65), (35.0, 156.1), (-69.5, 40.4))    # cad/endstop_dims.py *_REAL
     PULLOFF = 6.0                                                # ... PULLOFF
 
-    def __init__(self):
+    def __init__(self, m104=True):
         super().__init__(daemon=True)
         self.lock = threading.Lock()
+        self.m104 = m104                           # False: a firmware without arm_table.c
+        # the table turning on its own (M104): pos is what it has turned that way, v its speed now, both in degrees
+        self.tbl = dict(pos=0.0, v=0.0, dir=1, on=False, left=None, stop=False, rpm=3.0, then=None)
         self.j = [20.0, 78.0, -30.0, 0.0]          # the joints as they really are
         self.mpos = [0.0, 0.0, 0.0, 0.0]           # what the board reports: zero where it was switched on
         self.target, self.feed, self.status, self.alarm = None, 600.0, "Idle", None
@@ -234,6 +250,44 @@ class Sim(threading.Thread):
             if b in (b"\x85", b"\x18", b"!"):
                 self.target, self.home = None, None
                 self.status = "Idle"
+            if b == b"\x18":
+                self.tbl.update(on=False, v=0.0, then=None)
+
+    def table(self, up, now):
+        """M104 as arm_table.c does it; now: the bracketed form. Returns the answer."""
+        if not self.m104:
+            return "error:20"
+        t, w = self.tbl, {}
+        for k, v in re.findall(r"([A-Z])(-?[0-9.]*)", up[4:]):
+            if k not in "PQS":
+                return "error:20"
+            if v in ("", "-", "."):
+                return "error:2"
+            if k in w:
+                return "error:25"
+            w[k] = float(v)
+        if ("P" in w and w["P"] not in (0, 1, 2)) or ("P" in w and "Q" in w) or ("S" in w and w["S"] < 0.01):
+            return "error:39"
+        start = "Q" in w or w.get("P", 0) != 0
+        if (not now and self.status != "Idle") or (start and self.alarm):
+            return "error:9"
+        if "S" in w:
+            t["rpm"] = w["S"]
+        if start:
+            go = dict(dir=-1 if w.get("Q", 0) < 0 or w.get("P") == 2 else 1, left=abs(w["Q"]) if "Q" in w else None)
+            if not t["on"]:
+                if go["left"] != 0:
+                    t.update(go, on=True, stop=False, v=0.0, then=None)
+            elif go["dir"] == t["dir"] and not t["stop"] and (go["left"] is None) == (t["left"] is None):
+                if go["left"] is not None:
+                    t["left"] += go["left"]
+            else:
+                t.update(stop=True, then=go)
+        elif "P" in w:
+            t.update(stop=t["on"], then=None)
+        elif "S" not in w:
+            self.console.append(f"[TBL:{self.mpos[3] + t['pos']:.2f}|{t['dir'] * t['v'] / 6 if t['on'] else 0:.2f}|{self.sets['103']:g}]")
+        return "ok"
 
     def set_jog(self, line):
         self.realtime(b"\x85")
@@ -243,7 +297,11 @@ class Sim(threading.Thread):
         up = line.upper().replace(" ", "")
         with self.lock:
             ans = "ok"
-            if up == "$X":
+            if up.startswith("[M104") and up.endswith("]"):
+                ans = self.table(up[1:-1], True)
+            elif up.startswith("M104"):
+                ans = self.table(up, False)
+            elif up == "$X":
                 self.alarm = None
             elif up == "$H":
                 self.home, self.target, self.status = [(1, 2), (0,)], None, "Home"
@@ -280,13 +338,33 @@ class Sim(threading.Thread):
             return dict(connected=True, status=self.status, naxes=4, mpos=[round(v, 3) for v in self.mpos], has_wpos=True,
                         wpos=[round(v, 3) for v in self.mpos], feed=self.feed if self.status != "Idle" else 0.0, speed=0.0,
                         alarm=self.alarm, wcs="G54", pins=pins, sg=None, console=list(self.console)[-20:], queue=0, sim=True,
-                        axis_a={AXIS_A[k]: v for k, v in self.sets.items()})
+                        axis_a={AXIS_A[k]: v for k, v in self.sets.items()},
+                        table=dict(angle=round(self.mpos[3] + self.tbl["pos"], 2),
+                                   rpm=round(self.tbl["dir"] * self.tbl["v"] / 6, 2) if self.tbl["on"] else 0.0) if self.m104 else None)
 
     def run(self):
         dt = 0.02
         while True:
             time.sleep(dt)
             with self.lock:
+                t = self.tbl
+                if t["on"]:                                 # the table on its own: ramps with $123, top rate $113
+                    a, top = self.sets["123"], min(t["rpm"] * 6.0, self.sets["113"] / 60.0)
+                    brake = t["stop"] or (t["left"] is not None and t["left"] <= t["v"] ** 2 / (2 * a))
+                    t["v"] = max(0.0, t["v"] - a * dt) if brake or t["v"] > top + a * dt else min(top, t["v"] + a * dt)
+                    d = max(t["v"], a * dt) * dt if t["left"] is not None else t["v"] * dt
+                    if t["left"] is not None:
+                        d = min(d, t["left"])
+                        t["left"] -= d
+                    t["pos"] += t["dir"] * d
+                    if (t["left"] is not None and t["left"] <= 1e-9) or (t["stop"] and t["v"] <= 0.0):
+                        t.update(on=False, v=0.0, stop=False)
+                        if t["then"]:
+                            go, t["then"] = t["then"], None
+                            if go["left"] != 0:
+                                t.update(go, on=True)
+                if self.alarm and t["on"]:
+                    t.update(on=False, v=0.0, then=None)
                 if self.home is not None:
                     axes = self.home[0] if self.home else ()
                     left = [i for i in axes if self.j[i] < self.TRIP[i][1]]
@@ -389,8 +467,9 @@ def main():
     ap.add_argument("--http", type=int, default=8765)
     ap.add_argument("--bind", default="127.0.0.1")
     ap.add_argument("--sim", action="store_true", help="no board: simulated joints")
+    ap.add_argument("--no-m104", action="store_true", help="with --sim: a firmware without the table's M104")
     a = ap.parse_args()
-    link = Sim() if a.sim else Link(a.port)
+    link = Sim(m104=not a.no_m104) if a.sim else Link(a.port)
     link.start()
     srv = ThreadingHTTPServer((a.bind, a.http), make_handler(link))
     print(f"arm bridge: http://{a.bind}:{a.http}/  <->  {'simulation' if a.sim else a.port}", flush=True)

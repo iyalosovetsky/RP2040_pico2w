@@ -116,6 +116,7 @@
 #if ROBOT_ARM
 #define ST3215_GRIPPER_ENABLE   1 // M102 open / M103 close the gripper (ST3215 id ST3215_ID_DEFAULT) to $455/$456.
 #define ARM_GUARD_ENABLE        1 // Overload guard on the joints from TMC2209 StallGuard4, |SG: in the status report, $457/$458. See arm_guard.c.
+#define ARM_TABLE_ENABLE        1 // M104: the scanner's turntable on the A driver, turning on its own outside the planner. See arm_table.c.
 #endif
 //#define EVENTOUT_ENABLE         1 // Enable binding events (triggers) to control auxiliary outputs.
 //#define ESP_AT_ENABLE           1 // Enable support for Telnet communication via UART connected ESP32 running ESP-AT.

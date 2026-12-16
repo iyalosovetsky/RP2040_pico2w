@@ -70,6 +70,7 @@ ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
 .ax[hidden], .row[hidden] { display: none; }
 .tblbox { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
 .tblbox[hidden] { display: none; }
+.tblbox button:disabled { opacity: .45; cursor: default; }
 .num { width: 76px; font-family: var(--font-mono); font-size: 13px; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--track); color: inherit; }
 .kv .num { width: 58px; padding: 2px 6px; text-align: right; }
 .tblbox .kv span:nth-child(even) { white-space: nowrap; }
@@ -193,6 +194,10 @@ button.no { border-color: var(--bad); color: var(--bad); }
         <input type="range" id="jg" min="0" max="100" step="1" value="70"></div>
       <div class="tblbox" id="rowt" hidden>
         <div class="ax"><b>T</b><label for="tbla">Поворотний стіл, вісь A</label><output id="ot"></output></div>
+        <div class="row" role="group" aria-label="Як крутити стіл">
+          <button data-tblm="own" class="on" title="M104: стіл крутиться рівномірно сам, рука й нахил сканера тим часом рухаються як завжди">Сам по собі</button>
+          <button data-tblm="plan" title="Вісь A у планувальнику grbl: повороти стають у чергу разом з рухами руки">У черзі з рукою</button>
+        </div>
         <div class="row" role="group" aria-label="Поворот стола на крок">
           <button data-tbl="-90">−90°</button><button data-tbl="-15">−15°</button><button data-tbl="15">+15°</button><button data-tbl="90">+90°</button><button data-tbl="360">+360°</button>
         </div>
@@ -204,8 +209,8 @@ button.no { border-color: var(--bad); color: var(--bad); }
           <button data-tblf="6">1 об/хв</button><button data-tblf="18" class="on">3 об/хв</button><button data-tblf="60">10 об/хв</button>
         </div>
         <div class="row">
-          <button id="tblccw" title="Крутити без зупинки (100 обертів), поки не натиснуто «Стоп»">⟲ Крутити</button>
-          <button id="tblcw" title="Крутити без зупинки (100 обертів), поки не натиснуто «Стоп»">Крутити ⟳</button>
+          <button id="tblccw" title="Крутити, поки не натиснуто «Стоп»">⟲ Крутити</button>
+          <button id="tblcw" title="Крутити, поки не натиснуто «Стоп»">Крутити ⟳</button>
           <button id="tblstop">Стоп</button>
           <button id="tblzero" title="Теперішнє положення стола стає нулем">Нуль</button>
         </div>
@@ -623,10 +628,11 @@ button.no { border-color: var(--bad); color: var(--bad); }
   };
   // ang: the table's angle from its zero, deg, not wrapped; to: where the model's table is turning to; f: deg/s;
   // zero: the board's A at the table's zero; d: the table's centre from the J1 axis, mm
-  const tbl = { ang: 0, to: null, f: 18, zero: 0, d: 350, t: 0 };
+  // m: how a board's table is turned - 'own' by itself (M104, arm_table.c) or 'plan' as axis A in grbl's planner
+  const tbl = { ang: 0, to: null, f: 18, zero: 0, d: 350, t: 0, m: 'own', jog: false };
   const TBL_KEY = 'roboruka.table';
-  try { const t0 = JSON.parse(localStorage.getItem(TBL_KEY)); ['zero', 'd', 'f'].forEach(k => { if (t0 && Number.isFinite(t0[k])) tbl[k] = t0[k]; }); } catch (e) { /* nothing kept */ }
-  const tblSave = () => { try { localStorage.setItem(TBL_KEY, JSON.stringify({ zero: tbl.zero, d: tbl.d, f: tbl.f })); } catch (e) { /* private mode */ } };
+  try { const t0 = JSON.parse(localStorage.getItem(TBL_KEY)); ['zero', 'd', 'f'].forEach(k => { if (t0 && Number.isFinite(t0[k])) tbl[k] = t0[k]; }); if (t0 && t0.m === 'plan') tbl.m = 'plan'; } catch (e) { /* nothing kept */ }
+  const tblSave = () => { try { localStorage.setItem(TBL_KEY, JSON.stringify({ zero: tbl.zero, d: tbl.d, f: tbl.f, m: tbl.m })); } catch (e) { /* private mode */ } };
   ids.forEach(id => st[id] = +el(id).value);
   // the page starts in the pose it was last left in (set by hand, or the tied arm's): with no homing yet that is
   // the pose the arm is most likely still in, so tying it again is one click
@@ -757,7 +763,8 @@ button.no { border-color: var(--bad); color: var(--bad); }
     gcShow();
     const w = ((tbl.ang % 360) + 360) % 360;
     el('ot').textContent = (w > 359.95 ? 0 : w).toFixed(1) + '°';
-    el('tbltot').textContent = `${tbl.ang.toFixed(1)}° (${(tbl.ang / 360).toFixed(2)} об.)`;
+    const rpm = live.mpos && live.table ? live.table.rpm : 0;
+    el('tbltot').textContent = `${tbl.ang.toFixed(1)}° (${(tbl.ang / 360).toFixed(2)} об.)` + (rpm ? ` · ${rpm.toFixed(1)} об/хв` : '');
     const p = toolXYZ(st);
     el('tbldist').textContent = Math.hypot(p[0] - tbl.d, p[1], p[2] - TBL_TOP).toFixed(0) + ' мм';
   }
@@ -767,8 +774,12 @@ button.no { border-color: var(--bad); color: var(--bad); }
     el('rowt').hidden = !scan; tableG.visible = scan;
     document.querySelectorAll('[data-tblf]').forEach(x => x.classList.toggle('on', +x.dataset.tblf === tbl.f));
     el('tbld').value = tbl.d;
+    const own = tblOwn(), fw = !board || !!live.table;
+    document.querySelectorAll('[data-tblm]').forEach(x => { x.classList.toggle('on', (x.dataset.tblm === 'own') === own); x.disabled = x.dataset.tblm === 'own' && !fw; });
     el('tblhint').textContent = !board ? 'Без плати кнопки крутять стіл лише в моделі.'
-      : k === 'table' ? 'Плата на зв\'язку, вісь A налаштована під стіл: кнопки крутять справжній стіл. Кроки стають у чергу, «Стоп» скасовує рух.'
+      : k === 'table' && own ? 'Справжній стіл крутиться сам по собі (M104), рівномірно: руку й нахил сканера можна рухати, поки він обертається. Повороти на кут додаються один до одного.'
+      : k === 'table' && fw ? 'Справжній стіл — вісь A в планувальнику: поворот стає в чергу разом з рухами руки, і поки він триває, рука чекає.'
+      : k === 'table' ? 'Прошивка на платі без M104, тому стіл крутиться лише через планувальник: поки він обертається, рука чекає. Щоб стіл крутився сам по собі, прошийте build/grblHAL.uf2.'
       : k ? 'Вісь A на платі налаштована не під стіл, тому кнопки стола не діють.'
       : 'Міст не повідомив налаштування осі A, тому кнопки стола не діють: перезапустіть tools/arm_bridge.py.';
     // the wrong numbers for what the tool says is on the A driver: say so and offer to write the right ones
@@ -782,17 +793,36 @@ button.no { border-color: var(--bad); color: var(--bad); }
     el('profset').textContent = `Записати в плату: ${A_PROF[want].n} (` + Object.entries(A_PROF[want].set).map(([n, v]) => `$${n}=${v}`).join(' ') + ')';
     el('profset').dataset.want = want;
   }
+  // where the board says the table is: its own report (axis A plus what M104 turned), or with an older firmware axis A
+  const tblAt = () => live.table ? live.table.angle : live.mpos[3];
   const noGo = b => { if (b) { b.classList.add('no'); setTimeout(() => b.classList.remove('no'), 400); } };
-  // turn the table by an angle (signed, any number of turns): the model's, or with a board its A axis. Sent as
-  // a relative jog through the line queue, so steps asked for while it turns are added, not lost
+  // a board's table turns by itself (M104) if that is chosen and the firmware has it; otherwise as planner axis A
+  const tblOwn = () => tbl.m === 'own' && (!live.mpos || !!live.table);
+  const tblRpm = () => +(tbl.f / 6).toFixed(2);
+  const tblLive = b => live.mpos.length > 3 && aKind() === 'table' ? true : (noGo(b), false);
+  // turn the table by an angle (signed, any number of turns): the model's, or with a board the real one.
+  // By itself: [M104 Q..] - the bracketed form is taken at once, also while the arm is jogged; turns asked for
+  // while it turns are added. Through the planner: a relative jog in the line queue, added the same way
   function tblMove(deg, b) {
     if (!Number.isFinite(deg) || !deg) return noGo(b);
     if (live.mpos) {
-      if (aKind() !== 'table' || live.mpos.length < 4) return noGo(b);
-      post('/api/gcode', `$J=G91 A${+deg.toFixed(3)} F${tbl.f * 60}`);
+      if (!tblLive(b)) return;
+      if (tblOwn()) post('/api/gcode', `[M104 Q${+deg.toFixed(3)} S${tblRpm()}]`);
+      else { tbl.jog = true; post('/api/gcode', `$J=G91 A${+deg.toFixed(3)} F${tbl.f * 60}`); }
     } else { stopDemo(); tbl.to = (tbl.to ?? tbl.ang) + deg; }
   }
-  function tblStop() { tbl.to = null; if (live.mpos) post('/api/jogcancel'); }
+  // turn until "Стоп": without end by itself; through the planner (and in the model) a hundred turns
+  function tblSpin(dir, b) {
+    if (live.mpos && tblOwn()) { if (tblLive(b)) post('/api/gcode', `[M104 P${dir > 0 ? 1 : 2} S${tblRpm()}]`); } else tblMove(dir * 36000, b);
+  }
+  // stops the table whichever way it was started; a jog of the arm alone is left to run
+  function tblStop() {
+    tbl.to = null;
+    if (!live.mpos) return;
+    if (live.table) post('/api/gcode', '[M104 P0]');
+    if (tbl.jog || !live.table) post('/api/jogcancel');
+    tbl.jog = false;
+  }
   // the servo slider's readout: the gripper's opening, or the scanner's tilt
   function ogTxt(p) { return tool === 'scan' ? scanTilt(+p).toFixed(0) + '°' : (+p).toFixed(0) + '%'; }
 
@@ -1252,12 +1282,14 @@ button.no { border-color: var(--bad); color: var(--bad); }
     const con = d.console || [];
     el('lvservo').textContent = d.servo == null ? '—' : d.servo.toFixed(1) + '°';
     live.servo = d.connected && d.servo != null ? d.servo : null; live.grip = d.grip || null; gripFollow();
-    const ak = aKind(), was = !!live.tblBoard;
+    const ak = aKind(), was = !!live.tblBoard, fw = !!live.table;
     live.axisA = d.connected ? d.axis_a || null : null;
+    live.table = d.connected ? d.table || null : null;       // the firmware's own table report: angle, rpm
     live.tblBoard = !!live.mpos;
-    if (aKind() !== ak || was !== live.tblBoard) tblUI();
+    if (d.status === 'Idle') tbl.jog = false;
+    if (aKind() !== ak || was !== live.tblBoard || fw !== !!live.table) tblUI();
     // a board whose A is the table: the model's table is where the board says, from the zero set with "Нуль"
-    if (live.mpos && live.mpos.length > 3 && aKind() === 'table') { tbl.to = null; tbl.ang = live.mpos[3] - tbl.zero; if (!live.off) tblShow(); }
+    if (live.mpos && live.mpos.length > 3 && aKind() === 'table') { tbl.to = null; tbl.ang = tblAt() - tbl.zero; if (!live.off) tblShow(); }
     // the last replies of the board, newest at the bottom; kept scrolled down unless the user scrolled up
     const msg = el('lvmsg'), txt = con.map(explain).join('\n');
     if (msg.textContent !== txt) {
@@ -1329,14 +1361,18 @@ button.no { border-color: var(--bad); color: var(--bad); }
   });
   document.querySelectorAll('[data-tbl]').forEach(b => b.addEventListener('click', () => tblMove(+b.dataset.tbl, b)));
   el('tblf').addEventListener('submit', ev => { ev.preventDefault(); tblMove(parseFloat(el('tbla').value), ev.submitter); });
-  el('tblcw').addEventListener('click', ev => tblMove(36000, ev.currentTarget));
-  el('tblccw').addEventListener('click', ev => tblMove(-36000, ev.currentTarget));
+  el('tblcw').addEventListener('click', ev => tblSpin(1, ev.currentTarget));
+  el('tblccw').addEventListener('click', ev => tblSpin(-1, ev.currentTarget));
+  document.querySelectorAll('[data-tblm]').forEach(b => b.addEventListener('click', () => { tbl.m = b.dataset.tblm; tblSave(); tblUI(); }));
   el('tblstop').addEventListener('click', tblStop);
   el('tblzero').addEventListener('click', () => {
-    if (live.mpos && live.mpos.length > 3 && aKind() === 'table') tbl.zero = live.mpos[3];
+    if (live.mpos && live.mpos.length > 3 && aKind() === 'table') tbl.zero = tblAt();
     tbl.to = null; tbl.ang = 0; tblSave(); tblShow();
   });
-  document.querySelectorAll('[data-tblf]').forEach(b => b.addEventListener('click', () => { tbl.f = +b.dataset.tblf; tblSave(); tblUI(); }));
+  document.querySelectorAll('[data-tblf]').forEach(b => b.addEventListener('click', () => {
+    tbl.f = +b.dataset.tblf; tblSave(); tblUI();
+    if (live.mpos && live.table && live.table.rpm) post('/api/gcode', `[M104 S${tblRpm()}]`);     // a table turning by itself takes the new speed at once
+  }));
   el('tbld').addEventListener('change', () => { const v = +el('tbld').value; if (v >= 150 && v <= 900) { tbl.d = v; tblSave(); } tblUI(); tblShow(); });
   // the A driver's settings for what is plugged into it now; grbl takes settings only while idle and says so otherwise
   el('profset').addEventListener('click', () => {

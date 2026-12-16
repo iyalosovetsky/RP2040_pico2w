@@ -43,6 +43,11 @@ void board_init (void)
     extern void arm_guard_init (void);
     arm_guard_init();
 #endif
+
+#if ARM_TABLE_ENABLE
+    extern void arm_table_init (void);
+    arm_table_init();
+#endif
 }
 
 #endif
