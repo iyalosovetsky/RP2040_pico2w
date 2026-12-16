@@ -68,6 +68,13 @@ ul.parts li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 8p
 ul.parts i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; transform: translateY(1px); }
 ul.parts small { color: var(--muted); font-size: 12.5px; display: block; }
 .ax[hidden], .row[hidden] { display: none; }
+.tblbox { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.tblbox[hidden] { display: none; }
+.num { width: 76px; font-family: var(--font-mono); font-size: 13px; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--track); color: inherit; }
+.kv .num { width: 58px; padding: 2px 6px; text-align: right; }
+.tblbox .kv span:nth-child(even) { white-space: nowrap; }
+.prof { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--warn); }
+.prof[hidden] { display: none; }
 .sec[hidden] { display: none; }
 .pad { display: grid; grid-template-columns: auto repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; }
 .pad .padt { grid-row: 1 / 3; font-size: 13px; color: var(--muted); padding-right: 4px; }
@@ -184,6 +191,29 @@ button.no { border-color: var(--bad); color: var(--bad); }
         <input type="range" id="j4" min="-180" max="180" step="1" value="0"></div>
       <div class="ax" id="rowg"><b>S</b><label for="jg" id="jgl">Захват ST3215, розкриття</label><output id="og"></output>
         <input type="range" id="jg" min="0" max="100" step="1" value="70"></div>
+      <div class="tblbox" id="rowt" hidden>
+        <div class="ax"><b>T</b><label for="tbla">Поворотний стіл, вісь A</label><output id="ot"></output></div>
+        <div class="row" role="group" aria-label="Поворот стола на крок">
+          <button data-tbl="-90">−90°</button><button data-tbl="-15">−15°</button><button data-tbl="15">+15°</button><button data-tbl="90">+90°</button><button data-tbl="360">+360°</button>
+        </div>
+        <form class="row" id="tblf" autocomplete="off">
+          <input class="num" id="tbla" type="number" step="any" value="720" title="Кут зі знаком, градуси; можна багато обертів: 720 — два оберти">
+          <button type="submit" title="Відносний поворот на заданий кут">Повернути на кут</button>
+        </form>
+        <div class="row" role="group" aria-label="Швидкість стола">
+          <button data-tblf="6">1 об/хв</button><button data-tblf="18" class="on">3 об/хв</button><button data-tblf="60">10 об/хв</button>
+        </div>
+        <div class="row">
+          <button id="tblccw" title="Крутити без зупинки (100 обертів), поки не натиснуто «Стоп»">⟲ Крутити</button>
+          <button id="tblcw" title="Крутити без зупинки (100 обертів), поки не натиснуто «Стоп»">Крутити ⟳</button>
+          <button id="tblstop">Стоп</button>
+          <button id="tblzero" title="Теперішнє положення стола стає нулем">Нуль</button>
+        </div>
+        <div class="kv"><span>Від нуля</span><span id="tbltot">—</span>
+          <span>Стіл від осі J1</span><span><input class="num" id="tbld" type="number" min="150" max="900" step="10" value="350" aria-label="Центр стола від осі J1, мм"> мм</span>
+          <span>Скло → центр стола</span><span id="tbldist">—</span></div>
+        <p class="small" id="tblhint"></p>
+      </div>
       <div class="pad" role="group" aria-label="Кисть: рух інструмента по осях">
         <span class="padt">Кисть</span>
         <button data-cart="1,0,0" title="Вперед по X">X+</button><button data-cart="0,1,0" title="Ліворуч по Y">Y+</button><button data-cart="0,0,1" title="Угору">Z+</button>
@@ -199,6 +229,10 @@ button.no { border-color: var(--bad); color: var(--bad); }
       <div class="row" role="group" aria-label="Орієнтація J4" id="rowax">
         <button data-ax="z" class="on">J4 вертикально (Z)</button>
         <button data-ax="y">J4 поперек руки (Y), нахил</button>
+      </div>
+      <div class="prof" id="rowprof" hidden>
+        <span class="small" id="proftxt"></span>
+        <div class="row"><button id="profset"></button></div>
       </div>
     </section>
 
@@ -516,6 +550,17 @@ button.no { border-color: var(--bad); color: var(--bad); }
                     part('scan_servo', M.servo, 'ST3215 з двома качалками: лежить під вилкою хвостом до руки, вісь нахилу на 44 мм попереду і 45 мм нижче осі кисті; гвинти крізь стінки чашки в корпус'),
                     part('scan_screws', M.gear, '4×M3×10 з циліндричною головкою: кріплення до вставок вилки, знизу крізь чашку, до того як у неї стане серва'), scanT);
   fork.add(scanG);
+  // the turntable the scanner looks at: stands on the desk in front of the base (J1 = 0), turned by the A driver.
+  // Sizes of the 290 mm table in rotary-pico/table_models: plate 290 x 15, its top 44.5 over the desk, hub 140.
+  const TBL_R = 145, TBL_TOP = 44.5;
+  const tblCyl = (r, h, z0, m) => at(cylZ(r, h, m), 0, 0, z0 + h / 2);     // a disc standing on z0
+  const tblTop = new THREE.Group();
+  tblTop.add(tblCyl(TBL_R, 15, TBL_TOP - 15, M.print2));
+  const tblMark = new THREE.Mesh(new THREE.BoxGeometry(TBL_R - 20, 6, 0.8), M.finger); tblMark.position.set((TBL_R - 20) / 2 + 12, 0, TBL_TOP + 0.4);
+  tblTop.add(tblMark, tblCyl(4, 0.8, TBL_TOP, M.finger));
+  const tableG = grp(tblCyl(70, TBL_TOP - 16.5, 0, M.print), tblTop);
+  tag(tableG, 'Поворотний стіл 290 мм (зі старого стенда сканера): мотор стола під\'єднано до драйвера E0 замість J4, через GX16 на крилі. Риска показує кут від нуля', 'tool');
+  root.add(tableG);
 
   // tools: clamps from the CAD, tool bodies as simple shapes (not in the CAD); clamp frame = tool axis Z
   function toolBody775() {
@@ -560,14 +605,28 @@ button.no { border-color: var(--bad); color: var(--bad); }
     el('jgl').textContent = scan ? 'Нахил сканера, серва ST3215 (0° вниз, 90° вперед)' : 'Захват ST3215, розкриття';
     Object.entries(ZT).forEach(([k, t]) => { t.visible = k === tool; });
     Object.entries(YT).forEach(([k, t]) => { t.visible = k === tool; });
+    tblUI();
   }
 
   // ---- state + kinematics ----
   const ids = ['j1', 'j2', 'j3', 'j4', 'jg'];
   const el = id => document.getElementById(id);
   const st = { j1: 20, j2: 78, j3: -30, j4: 0, jg: 70 };
-  const live = { off: null, ctl: false, mpos: null, drag: null, moving: 0, f: 10, seen: false, servo: null, grip: null };
+  const live = { off: null, ctl: false, mpos: null, drag: null, moving: 0, f: 10, seen: false, servo: null, grip: null, axisA: null };
   const grip = { tg: null, hold: false, target: null, at: 0 };   // the gripper's target, % of opening, while one is set
+  // The turntable: an option on the A driver (E0) in J4's place. The firmware has no table mode: A is an ordinary
+  // rotary axis that nothing homes, so nothing limits it, and a table is only other numbers for it. What differs
+  // between the two is here; "set" goes to the board as $-settings with one button.
+  const A_PROF = {
+    j4:    { n: 'J4', set: { 103: 238.678, 113: 1800, 123: 60, 143: 700 } },       // PG27, as the firmware's defaults
+    table: { n: 'стіл', set: { 103: 8.8889, 113: 3600, 123: 120, 143: 1000 } },    // direct drive: 200 x 16 / 360; 10 rpm; 42BYGH34 at 1 A
+  };
+  // ang: the table's angle from its zero, deg, not wrapped; to: where the model's table is turning to; f: deg/s;
+  // zero: the board's A at the table's zero; d: the table's centre from the J1 axis, mm
+  const tbl = { ang: 0, to: null, f: 18, zero: 0, d: 350, t: 0 };
+  const TBL_KEY = 'roboruka.table';
+  try { const t0 = JSON.parse(localStorage.getItem(TBL_KEY)); ['zero', 'd', 'f'].forEach(k => { if (t0 && Number.isFinite(t0[k])) tbl[k] = t0[k]; }); } catch (e) { /* nothing kept */ }
+  const tblSave = () => { try { localStorage.setItem(TBL_KEY, JSON.stringify({ zero: tbl.zero, d: tbl.d, f: tbl.f })); } catch (e) { /* private mode */ } };
   ids.forEach(id => st[id] = +el(id).value);
   // the page starts in the pose it was last left in (set by hand, or the tied arm's): with no homing yet that is
   // the pose the arm is most likely still in, so tying it again is one click
@@ -674,12 +733,66 @@ button.no { border-color: var(--bad); color: var(--bad); }
     else if (atLimit) { sEl.textContent = 'Межа: кут між ланками 30…140°'; sEl.style.color = 'var(--warn)'; }
     else { sEl.textContent = 'OK'; sEl.style.color = 'var(--ok)'; }
     if (phase) { sEl.textContent = phase; sEl.style.color = 'var(--accent)'; }
-    const tcmd = tool === 'grip' ? (st.jg > 50 ? '  M102' : '  M103') : '';
-    el('gc').textContent = `G1 X${st.j1.toFixed(1)} Y${st.j2.toFixed(1)} Z${st.j3.toFixed(1)} A${st.j4.toFixed(1)} F900${tcmd}`;
+    gcShow();
     el('o1').textContent = st.j1.toFixed(0) + '°'; el('o2').textContent = st.j2.toFixed(0) + '°';
     el('o3').textContent = st.j3.toFixed(0) + '°'; el('o4').textContent = st.j4.toFixed(0) + '°';
     el('og').textContent = ogTxt(grip.tg ?? st.jg);
+    tblShow();
   }
+  // ---- the turntable ----
+  // what the board's A driver is set up for, by its steps per degree: 'j4', 'table', 'other', or null if not known
+  function aKind() {
+    const n = live.axisA && live.axisA.steps;
+    if (!n) return null;
+    return Object.keys(A_PROF).find(k => Math.abs(n / A_PROF[k].set[103] - 1) < 0.02) || 'other';
+  }
+  // the pose as a G-code line; with the scanner A is the turntable
+  function gcShow() {
+    const tcmd = tool === 'grip' ? (st.jg > 50 ? '  M102' : '  M103') : '';
+    el('gc').textContent = `G1 X${st.j1.toFixed(1)} Y${st.j2.toFixed(1)} Z${st.j3.toFixed(1)} A${(tool === 'scan' ? tbl.ang : st.j4).toFixed(1)} F900${tcmd}`;
+  }
+  function tblShow() {
+    tableG.position.x = tbl.d; tblTop.rotation.z = rad(tbl.ang);
+    if (tool !== 'scan') return;
+    gcShow();
+    const w = ((tbl.ang % 360) + 360) % 360;
+    el('ot').textContent = (w > 359.95 ? 0 : w).toFixed(1) + '°';
+    el('tbltot').textContent = `${tbl.ang.toFixed(1)}° (${(tbl.ang / 360).toFixed(2)} об.)`;
+    const p = toolXYZ(st);
+    el('tbldist').textContent = Math.hypot(p[0] - tbl.d, p[1], p[2] - TBL_TOP).toFixed(0) + ' мм';
+  }
+  // the block under the sliders and the note about the board's A settings: shown, hidden and worded
+  function tblUI() {
+    const scan = tool === 'scan', k = aKind(), board = !!live.mpos, want = scan ? 'table' : 'j4';
+    el('rowt').hidden = !scan; tableG.visible = scan;
+    document.querySelectorAll('[data-tblf]').forEach(x => x.classList.toggle('on', +x.dataset.tblf === tbl.f));
+    el('tbld').value = tbl.d;
+    el('tblhint').textContent = !board ? 'Без плати кнопки крутять стіл лише в моделі.'
+      : k === 'table' ? 'Плата на зв\'язку, вісь A налаштована під стіл: кнопки крутять справжній стіл. Кроки стають у чергу, «Стоп» скасовує рух.'
+      : k ? 'Вісь A на платі налаштована не під стіл, тому кнопки стола не діють.'
+      : 'Міст не повідомив налаштування осі A, тому кнопки стола не діють: перезапустіть tools/arm_bridge.py.';
+    // the wrong numbers for what the tool says is on the A driver: say so and offer to write the right ones
+    const mism = board && k && k !== want;
+    el('rowprof').hidden = !mism;
+    if (!mism) return;
+    const now = k === 'other' ? `${live.axisA.steps} кроків/°` : `${A_PROF[k].n}, ${live.axisA.steps} кроків/°`;
+    el('proftxt').textContent = scan
+      ? `Вісь A на платі налаштована інакше (${now}), а зі сканером на драйвері E0 стоїть стіл. Якщо мотор стола вже під'єднано замість J4 — запишіть його налаштування.`
+      : `Вісь A на платі налаштована інакше (${now}), а вибраний інструмент висить на J4. Якщо мотор J4 під'єднано назад — запишіть його налаштування.`;
+    el('profset').textContent = `Записати в плату: ${A_PROF[want].n} (` + Object.entries(A_PROF[want].set).map(([n, v]) => `$${n}=${v}`).join(' ') + ')';
+    el('profset').dataset.want = want;
+  }
+  const noGo = b => { if (b) { b.classList.add('no'); setTimeout(() => b.classList.remove('no'), 400); } };
+  // turn the table by an angle (signed, any number of turns): the model's, or with a board its A axis. Sent as
+  // a relative jog through the line queue, so steps asked for while it turns are added, not lost
+  function tblMove(deg, b) {
+    if (!Number.isFinite(deg) || !deg) return noGo(b);
+    if (live.mpos) {
+      if (aKind() !== 'table' || live.mpos.length < 4) return noGo(b);
+      post('/api/gcode', `$J=G91 A${+deg.toFixed(3)} F${tbl.f * 60}`);
+    } else { stopDemo(); tbl.to = (tbl.to ?? tbl.ang) + deg; }
+  }
+  function tblStop() { tbl.to = null; if (live.mpos) post('/api/jogcancel'); }
   // the servo slider's readout: the gripper's opening, or the scanner's tilt
   function ogTxt(p) { return tool === 'scan' ? scanTilt(+p).toFixed(0) + '°' : (+p).toFixed(0) + '%'; }
 
@@ -1139,6 +1252,12 @@ button.no { border-color: var(--bad); color: var(--bad); }
     const con = d.console || [];
     el('lvservo').textContent = d.servo == null ? '—' : d.servo.toFixed(1) + '°';
     live.servo = d.connected && d.servo != null ? d.servo : null; live.grip = d.grip || null; gripFollow();
+    const ak = aKind(), was = !!live.tblBoard;
+    live.axisA = d.connected ? d.axis_a || null : null;
+    live.tblBoard = !!live.mpos;
+    if (aKind() !== ak || was !== live.tblBoard) tblUI();
+    // a board whose A is the table: the model's table is where the board says, from the zero set with "Нуль"
+    if (live.mpos && live.mpos.length > 3 && aKind() === 'table') { tbl.to = null; tbl.ang = live.mpos[3] - tbl.zero; if (!live.off) tblShow(); }
     // the last replies of the board, newest at the bottom; kept scrolled down unless the user scrolled up
     const msg = el('lvmsg'), txt = con.map(explain).join('\n');
     if (msg.textContent !== txt) {
@@ -1208,6 +1327,22 @@ button.no { border-color: var(--bad); color: var(--bad); }
     hist.at = Math.max(-1, Math.min(hist.lines.length - 1, hist.at + (ev.key === 'ArrowUp' ? 1 : -1)));
     el('lvcmd').value = hist.at < 0 ? '' : hist.lines[hist.at];
   });
+  document.querySelectorAll('[data-tbl]').forEach(b => b.addEventListener('click', () => tblMove(+b.dataset.tbl, b)));
+  el('tblf').addEventListener('submit', ev => { ev.preventDefault(); tblMove(parseFloat(el('tbla').value), ev.submitter); });
+  el('tblcw').addEventListener('click', ev => tblMove(36000, ev.currentTarget));
+  el('tblccw').addEventListener('click', ev => tblMove(-36000, ev.currentTarget));
+  el('tblstop').addEventListener('click', tblStop);
+  el('tblzero').addEventListener('click', () => {
+    if (live.mpos && live.mpos.length > 3 && aKind() === 'table') tbl.zero = live.mpos[3];
+    tbl.to = null; tbl.ang = 0; tblSave(); tblShow();
+  });
+  document.querySelectorAll('[data-tblf]').forEach(b => b.addEventListener('click', () => { tbl.f = +b.dataset.tblf; tblSave(); tblUI(); }));
+  el('tbld').addEventListener('change', () => { const v = +el('tbld').value; if (v >= 150 && v <= 900) { tbl.d = v; tblSave(); } tblUI(); tblShow(); });
+  // the A driver's settings for what is plugged into it now; grbl takes settings only while idle and says so otherwise
+  el('profset').addEventListener('click', () => {
+    const pr = A_PROF[el('profset').dataset.want];
+    if (pr && live.mpos) post('/api/gcode', Object.entries(pr.set).map(([n, v]) => `$${n}=${v}`).join('\n'));
+  });
   el('lvopen').addEventListener('click', () => post('/api/gcode', 'M102'));
   el('lvclose').addEventListener('click', () => post('/api/gcode', 'M103'));
   el('lvhome').addEventListener('click', () => post('/api/gcode', '$H'));
@@ -1252,6 +1387,12 @@ button.no { border-color: var(--bad); color: var(--bad); }
   function loop(now) {
     requestAnimationFrame(loop);   // schedule first, so one bad frame can't stop the page
     if (demo) stepDemo(now);
+    if (tbl.to != null) {                        // the model's table, turning at the chosen speed
+      const d = tbl.to - tbl.ang, m = tbl.f * Math.min(0.1, (now - tbl.t) / 1000);
+      if (Math.abs(d) <= m) { tbl.ang = tbl.to; tbl.to = null; } else tbl.ang += Math.sign(d) * m;
+      tblShow();
+    }
+    tbl.t = now;
     if (fly) {
       const u = Math.min(1, (now - fly.s) / 700), e = u * u * (3 - 2 * u);
       camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.t0, fly.t1, e);

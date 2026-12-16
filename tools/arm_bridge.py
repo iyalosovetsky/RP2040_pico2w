@@ -19,6 +19,10 @@ Then open http://localhost:8765/ . Only one program can hold the serial port: cl
 The page can move the arm, so the server listens on this PC only unless --bind says otherwise.
 --sim answers like the board (jogs at their feed rate, $X, $H, limit inputs at the trip points) so the
 page can be tried and tested with nothing connected.
+
+The status also carries "axis_a": what the A driver (E0) is set up for - $103 steps/deg, $113 deg/min,
+$123 deg/s^2, $143 mA - read when the port opens and kept current as those settings are written. A is J4
+or, with the scanner on the wrist, the turntable; the page tells the two apart by the steps per degree.
 """
 import argparse
 import collections
@@ -32,6 +36,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import serial
 
 VIEWER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "cad", "viewer")
+AXIS_A = {"103": "steps", "113": "rate", "123": "accel", "143": "current"}     # the A axis settings the page looks at
 TYPES = {".html": "text/html; charset=utf-8", ".js": "application/javascript", ".css": "text/css",
          ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json"}
 
@@ -47,7 +52,7 @@ class Link(threading.Thread):
         self.rt = collections.deque()             # real-time bytes, sent at once
         self.console = collections.deque(maxlen=200)
         self.state = dict(connected=False, status="", naxes=0, mpos=[], has_wpos=False, wpos=[], feed=0.0,
-                          speed=0.0, alarm=None, wcs=None, pins="", sg=None, servo=None, grip=None)
+                          speed=0.0, alarm=None, wcs=None, pins="", sg=None, servo=None, grip=None, axis_a=None)
         self.wco = None
         self.pending = None                       # (line, sent at)
         self.jog = None                           # a jog line waiting for the cancel before it to take
@@ -113,14 +118,22 @@ class Link(threading.Thread):
         with self.lock:
             self.state.update(st)
 
-    def grip_setting(self, text):
-        # $455 / $456: the gripper's open and close angles, for the page's gripper slider
-        m = re.match(r"^\$45([56])=(-?[\d.]+)$", text.replace(" ", ""))
-        if m:
-            with self.lock:
+    def setting(self, text):
+        # $455 / $456: the gripper's open and close angles, for the page's gripper slider;
+        # $103 / $113 / $123 / $143: what the A driver is set up for (J4 or the turntable)
+        m = re.match(r"^\$(\d+)=(-?[\d.]+)$", text.replace(" ", ""))
+        if not m:
+            return
+        n, v = m.group(1), float(m.group(2))
+        with self.lock:
+            if n in ("455", "456"):
                 g = dict(self.state["grip"] or {})
-                g["open" if m.group(1) == "5" else "close"] = float(m.group(2))
+                g["open" if n == "455" else "close"] = v
                 self.state["grip"] = g
+            elif n in AXIS_A:
+                a = dict(self.state["axis_a"] or {})
+                a[AXIS_A[n]] = v
+                self.state["axis_a"] = a
 
     def line(self, text):
         if text.startswith("<") and text.endswith(">"):
@@ -129,7 +142,7 @@ class Link(threading.Thread):
         if text == "ok" or text.startswith("error:"):
             if self.pending:
                 if text == "ok":
-                    self.grip_setting(self.pending[0])
+                    self.setting(self.pending[0])
                 with self.lock:
                     self.console.append(f"{self.pending[0]}  ->  {text}")
                 self.pending = None
@@ -137,8 +150,8 @@ class Link(threading.Thread):
         if text.startswith("ALARM:"):
             with self.lock:
                 self.state["alarm"] = text
-        if text.startswith("$45"):
-            self.grip_setting(text)
+        if text.startswith("$"):
+            self.setting(text)
         if text:
             with self.lock:
                 self.console.append(text)
@@ -150,7 +163,7 @@ class Link(threading.Thread):
                     with self.lock:
                         self.state["connected"] = True
                         self.console.append(f"[bridge] {self.port} open")
-                        self.queue.extend(x for x in ("$455", "$456") if x not in self.queue)
+                        self.queue.extend(x for x in ("$455", "$456", "$103", "$113", "$123", "$143") if x not in self.queue)
                     self.pending, buf, last_poll, jog_at = None, b"", 0.0, 0.0
                     while True:
                         now = time.time()
@@ -208,6 +221,7 @@ class Sim(threading.Thread):
         self.mpos = [0.0, 0.0, 0.0, 0.0]           # what the board reports: zero where it was switched on
         self.target, self.feed, self.status, self.alarm = None, 600.0, "Idle", None
         self.home = None
+        self.sets = {"103": 238.678, "113": 1800.0, "123": 60.0, "143": 700.0}     # A as J4, the firmware's defaults
         self.console = collections.deque(["[bridge] simulation: no board"], maxlen=60)
 
     def push(self, lines):
@@ -239,11 +253,25 @@ class Sim(threading.Thread):
                 else:
                     words = dict((k, float(v)) for k, v in re.findall(r"([XYZAF])(-?[0-9.]+)", up[3:]))
                     rel = "G91" in up
-                    tgt = list(self.mpos)
+                    # a jog sent while another runs is queued behind it: it starts from that one's end
+                    tgt = list(self.target if self.target is not None else self.mpos)
                     for i, ax in enumerate("XYZA"):
                         if ax in words:
-                            tgt[i] = self.mpos[i] + words[ax] if rel else words[ax]
-                    self.target, self.feed, self.status = tgt, words.get("F", self.feed), "Jog"
+                            tgt[i] = tgt[i] + words[ax] if rel else words[ax]
+                    feed = words.get("F", self.feed)
+                    if not any(ax in words for ax in "XYZ"):
+                        feed = min(feed, self.sets["113"])               # A alone: its own top rate ($113)
+                    self.target, self.feed, self.status = tgt, feed, "Jog"
+            elif re.match(r"^\$\d+(=-?[\d.]+)?$", up):
+                n, _, v = up[1:].partition("=")
+                if n not in self.sets:
+                    ans = "error:3"
+                elif v and self.status != "Idle":
+                    ans = "error:8"
+                elif v:
+                    self.sets[n] = float(v)
+                else:
+                    self.console.append(f"${n}={self.sets[n]:g}")
             self.console.append(f"{line}  ->  {ans}")
 
     def snapshot(self):
@@ -251,7 +279,8 @@ class Sim(threading.Thread):
             pins = "".join(ax for ax, jv, (lo, hi) in zip("XYZ", self.j, self.TRIP) if jv <= lo or jv >= hi)
             return dict(connected=True, status=self.status, naxes=4, mpos=[round(v, 3) for v in self.mpos], has_wpos=True,
                         wpos=[round(v, 3) for v in self.mpos], feed=self.feed if self.status != "Idle" else 0.0, speed=0.0,
-                        alarm=self.alarm, wcs="G54", pins=pins, sg=None, console=list(self.console)[-20:], queue=0, sim=True)
+                        alarm=self.alarm, wcs="G54", pins=pins, sg=None, console=list(self.console)[-20:], queue=0, sim=True,
+                        axis_a={AXIS_A[k]: v for k, v in self.sets.items()})
 
     def run(self):
         dt = 0.02
