@@ -406,7 +406,7 @@ button.no { border-color: var(--bad); color: var(--bad); }
   const GROUP_OF = {
     base_housing: 'base', j1_keeper: 'base', turret_body: 'base', j1_hub: 'base',
     bearing_51211: 'bearing', ua_bush6803: 'bearing', b609_elbow: 'bearing', b609_wrist: 'bearing', b609_eplate: 'bearing',
-    j1_hub_screws: 'screw', scan_screws: 'screw', pin_a: 'screw', pin_b: 'screw', pin_c: 'screw', pin_d: 'screw', pin_e: 'screw', pin_f: 'screw',
+    j1_hub_screws: 'screw', scan_screws: 'screw', fork_nuts: 'screw', pin_a: 'screw', pin_b: 'screw', pin_c: 'screw', pin_d: 'screw', pin_e: 'screw', pin_f: 'screw',
     elbow_axle: 'shaft', wrist_axle: 'shaft',
     ua_j2: 'lever', ua_j2_cap: 'lever', ua_j3: 'lever', crank: 'lever', crank_cap: 'lever', forearm: 'lever',
     elbow_plate: 'lever', rod_drive: 'lever', rod_low: 'lever', rod_up: 'lever', wrist_fork: 'lever',
@@ -485,8 +485,8 @@ button.no { border-color: var(--bad); color: var(--bad); }
   SW.J1 = switchParts('J1', root);
 
   root.add(part('skr_plate', M.print2, 'Пластина SKR (друк, пласко): на бобишці хомута основи, 2×M3×12 у гайки; стійки під SKR Pico (M2.5×8), зверху рейка за роз\'ємами моторів зі стяжкою біля кожного; лівий край зрізаний під 45°, за ним два скоси під вушка крила'));
-  root.add(part('servo_wing', M.print, 'Крило (друк, пласко, окрема деталь): стоїть під 45° до пластини SKR і огинає корпус; двома довгими вушками лягає на скоси пластини, 4×M3×12 у пластик — кут тримає момент від штекера GX16. На ньому стійки під плату серви (M2.5×8), отвір під GX16 столика, ложемент гнізда 12 В і вушко під стяжку джгута з башти'));
-  root.add(part('wing_screws', M.gear, '4×M3×12 з циліндричною головкою: крило до пластини SKR, по два в кожному вушку, угвинчуються в пластик скосів, викрутка ззаду-зліва'));
+  root.add(part('servo_wing', M.print, 'Крило (друк, пласко, окрема деталь): стоїть під 45° до пластини SKR і огинає корпус; двома довгими вушками лягає на скоси пластини, 4×M3×10 у гайки в пазах скосів, у стику шпонка — кут тримає момент від штекера GX16. На ньому стійки під плату серви (M2.5×8), отвір під GX16 столика, ложемент гнізда 12 В і вушко під стяжку джгута з башти'));
+  root.add(part('wing_screws', M.gear, '4×M3×10 з циліндричною головкою: крило до пластини SKR, по два в кожному вушку, у гайки M3 в пазах скосів, викрутка ззаду-зліва'));
   root.add(part('skr_pico', M.skr, 'BTT SKR Pico V1.0, 85×56, з клемами 13 мм над платою: роз\'єми двигунів угору, кінцевики вниз, USB-C і живлення праворуч, якщо дивитись ззаду'));
   root.add(part('servo_adapter', M.skr, 'Waveshare Bus Servo Adapter (A), 42×33: на крилі ліворуч від SKR Pico, якщо дивитись ззаду; порти серви вгору, клема 12 В униз, перемичка в положенні A'));
   root.add(part('table_socket', M.gear, 'Гніздо GX16, 4 контакти, «мама»: мотор поворотного столика сканера; хвіст іде в роз\'єм E0 плати замість мотора J4'));
@@ -537,8 +537,9 @@ button.no { border-color: var(--bad); color: var(--bad); }
   const rodU = part('rod_up', M.rod, 'Верхня тяга вирівнювання (друк)'); sh.add(rodU);
 
   const fork = new THREE.Group(); sh.add(fork);
-  fork.add(part('wrist_fork', M.print2, 'Вилка кисті (друк): завжди горизонтальна, 4×M3 під кронштейн. Вісь два гвинти M3×12 (по одному в бобишці біля кожної щоки, вкручуються горизонтально ззаду, гайка опускається в кишеню зверху) вдавлюють уперед у V-паз'));
+  fork.add(part('wrist_fork', M.print2, 'Вилка кисті (друк): завжди горизонтальна, 4×M3 знизу під кронштейн або кріплення сканера, їхні гайки засуваються в пази містка з двох боків вилки. Вісь два гвинти M3×12 (по одному в бобишці біля кожної щоки, вкручуються горизонтально ззаду, гайка опускається в кишеню зверху) вдавлюють уперед у V-паз'));
   fork.add(part('pin_d', M.shaft, 'Палець D, вилка кисті / верхня тяга: гвинт M4×25 зовні тяги без шайби, самоконтрна гайка втоплена в стовпчик'));
+  fork.add(part('fork_nuts', M.gear, '4 гайки M3 у бічних пазах містка вилки: засунути викруткою збоку, поки гайка не стане над отвором; у них знизу вкручуються гвинти кронштейна або кріплення сканера'));
   fork.add(part('wrist_axle', M.shaft, 'Вісь кисті Ø8×40: лінійний вал 8 мм; затиснута у вилці двома гвинтами, крутиться в 608ZZ (або 609Z з втулкою)'));
   // bracket Z: J4 vertical, the flange (and tool) turns about the J4 axis
   const brZ = grp(part('bracket_z', M.print2, 'Кронштейн Z (друк): J4 вертикально'), pg27('J4 — 17HS15-1684S-PG27', CAD.motors.J4z));
@@ -555,7 +556,7 @@ button.no { border-color: var(--bad); color: var(--bad); }
             at(part('scanner', M.scanBody, 'Сканер Creality CR-Scan Raptor, 372 г: тут лише огинаюча з 17 шматків (cad/raptor_dims.py); скло з оптикою — вся грань, протилежна серві'), -g.scan_x, 0, -g.scan_z));
   const scanG = grp(part('scan_mount', M.print2, 'Кріплення сканера (друк, пластиною на стіл, без підпор): чашка серви з вашого servoHolder під пластиною на 4 вставки вилки — стає замість кронштейна J4'),
                     part('scan_servo', M.servo, 'ST3215 з двома качалками: лежить під вилкою хвостом до руки, вісь нахилу на 44 мм попереду і 45 мм нижче осі кисті; гвинти крізь стінки чашки в корпус'),
-                    part('scan_screws', M.gear, '4×M3×10 з циліндричною головкою: кріплення до вставок вилки, знизу крізь чашку, до того як у неї стане серва'), scanT);
+                    part('scan_screws', M.gear, '4×M3×10 з циліндричною головкою: кріплення до гайок у пазах вилки, знизу крізь чашку, до того як у неї стане серва'), scanT);
   fork.add(scanG);
   // the turntable the scanner looks at: stands on the desk in front of the base (J1 = 0), turned by the A driver.
   // Sizes of the 290 mm table in rotary-pico/table_models: plate 290 x 15, its top 44.5 over the desk, hub 140.

@@ -1,8 +1,8 @@
 """
 scanner.py - the 3D scanner on the arm: a Creality CR-Scan Raptor tilted by the ST3215 at the wrist.
 
-The scanner takes the place of J4: its mount bolts under the wrist fork on the four inserts the J4 brackets
-use, and J4's driver is then free for the turntable (the GX16 socket on the base, electronics.py). The arm
+The scanner takes the place of J4: its mount bolts under the wrist fork on the four screws the J4 brackets
+use (nuts in the fork's side slots), and J4's driver is then free for the turntable (the GX16 socket on the base, electronics.py). The arm
 carries the scanner round the object, the servo sets how steeply it looks down (M101 Q<angle>).
 
 Two of the three parts are the user's own, made for his turntable rig (rotary-pico,
@@ -23,7 +23,8 @@ Tilt: 0 = the scanner looks straight down, 90 = straight forward. Positive tilt 
 servo's tail, the only way the clasp can go round the servo.
 
 Fitting:
-  1. Mount under the fork: 4x M3x10 cap heads from below, through the cup, into the fork's inserts.
+  1. Four M3 nuts into the fork's side slots, pushed in with a screwdriver until they are over the holes.
+     Mount under the fork: 4x M3x10 cap heads from below, through the cup, into those nuts.
   2. Servo into the clasp, as on the rig: the ears over the two horns, the horn screws.
   3. Servo with the clasp up into the cup from below, the screws through the cup's walls into its case.
   4. The servo's lead out through the window in the cup's wall (+y on the arm) and back along the forearm.
@@ -88,10 +89,10 @@ M3_LEN = 10.0
 
 # ---- where it sits on the fork ----
 ins = sorted({(round(o.Shape.BoundBox.Center.x, 2), round(o.Shape.BoundBox.Center.y, 2))
-              for o in fad.Objects if o.Name.startswith("FK_Insert")})
+              for o in fad.Objects if o.Name.startswith("FK_ToolHole")})
 INS_X = sorted({x for x, _ in ins})      # 10, 34
 INS_Y = max(y for _, y in ins)           # 7
-INS_DEPTH = fad.getObject("FK_Insert0").Shape.BoundBox.ZMax + fp.fk_drop.Value
+NUT_Z = (fp.tool_nut_z.Value, fp.tool_nut_z.Value + 2.4)   # the nuts in the fork's bridge, above its under face
 BR_Z = -fp.fk_drop.Value                 # the bridge's under face
 # The four fork screws have to come up inside the cup's pocket, 30 long: 24 between them and a head at each
 # end. That fixes the axis: it ends up in line with the front of the fork.
@@ -184,7 +185,7 @@ for s in (1, -1):
 cup = cup.cut(prism([(cx1 - 1, cz0), (cx1, cz0 + 1), (cx1 + 1, cz0 + 1), (cx1 + 1, cz0 - 1), (cx1 - 1, cz0 - 1)], "y", -CUP_Y, CUP_Y))
 
 # ---------------------------------------------------------------- the mount ---
-SCR = [(A_X - x, s * INS_Y) for x in INS_X for s in (1, -1)]     # the fork's inserts, in the u frame
+SCR = [(A_X - x, s * INS_Y) for x in INS_X for s in (1, -1)]     # the fork's screws, in the u frame
 mount_u = cup.fuse(box(PL_X[0], PL_X[1], -CUP_Y, CUP_Y, cz1, cz1 + PL_T)).removeSplitter()
 for x, y in SCR:
     mount_u = mount_u.cut(cyl_z(M3_CLEAR / 2, POCKET_Z1 - 1, cz1 + PL_T + 1, x, y))
@@ -205,7 +206,7 @@ servo = to_arm(servo_u.fuse(horns_u))
 screws = to_arm(screws_u)
 mt = show("ScanMount", mount, "Scanner mount (print): the rig's servo cup under a plate for the wrist fork")
 show("ScanServo", servo, "ST3215 with its two horns (bought)")
-show("ScanScrews", screws, "4x M3x10 cap head: mount to the fork's inserts, from below through the cup")
+show("ScanScrews", screws, "4x M3x10 cap head: mount to the nuts in the fork's side slots, from below through the cup")
 show("ScanClasp", to_arm(tilt(clasp_u, POSE)), "Scanner clasp (print): the user's, as on the turntable rig")
 show("Scanner", to_arm(tilt(scanner_u, POSE)), "CR-Scan Raptor: outline in slabs (raptor_dims.py)")
 # the same two at tilt 0, for the viewer: it turns them about the servo axis itself
@@ -245,8 +246,10 @@ print(f"servo axis in the fork's frame: x {A_X:.1f}, z {A_Z:.1f}")
 fork = fad.getObject("WristFork").Shape
 print(f"mount on the fork: gap {mount.distToShape(fork)[0]:.2f} mm, common {mount.common(fork).Volume:.2f} mm3; "
       f"plate x {A_X - PL_X[1]:.0f}..{A_X - PL_X[0]:.0f} under the bridge 0..{fp.fk_len.Value:.0f}")
-print(f"fork screws M3x{M3_LEN:.0f}: {UNDER_HEAD:.1f} mm of plate under the head, {M3_LEN - UNDER_HEAD:.1f} mm into the inserts "
-      f"({INS_DEPTH:.1f} deep); heads to the mount {screws_u.common(mount_u).Volume:.2f} mm3, hex key from below to the mount "
+print(f"fork screws M3x{M3_LEN:.0f}: {UNDER_HEAD:.1f} mm of plate under the head, {M3_LEN - UNDER_HEAD:.1f} mm into the fork, "
+      f"its nuts at {NUT_Z[0]:.1f}..{NUT_Z[1]:.1f}: {'right through them' if M3_LEN - UNDER_HEAD >= NUT_Z[1] else 'TOO SHORT'}, "
+      f"{screws.common(fork).Volume:.2f} mm3 of the fork in their way; "
+      f"heads to the mount {screws_u.common(mount_u).Volume:.2f} mm3, hex key from below to the mount "
       f"{keys_u.common(mount_u).Volume:.2f} mm3; the servo's top {screws_u.distToShape(servo_u)[0]:.2f} mm under the heads")
 print(f"servo in the cup: common {servo_u.common(mount_u).Volume:.2f} mm3, horns to the cup {horns_u.distToShape(mount_u)[0]:.2f} mm")
 
@@ -285,7 +288,7 @@ m_all = RD.MASS + m_clasp + m_mount + m_servo
 t_fork = (RD.MASS * (A_X + arm_cog) + m_clasp * (A_X + AX_Z - clasp_u.CenterOfMass.z) + (m_servo + m_mount) * (A_X - 15)) * G / 1000
 print(f"loads, scanner looking forward: {m_all * 1000:.0f} g at the wrist (scanner {RD.MASS * 1000:.0f}, servo 55, print "
       f"{(m_clasp + m_mount) * 1000:.0f} solid PETG); {t_servo:.2f} N*m on the servo, {t_fork:.2f} N*m about the wrist axle, "
-      f"{(t_fork - m_all * G * INS_X[0] / 1000) / ((INS_X[1] - INS_X[0]) / 1000) / 2:.0f} N pulling on each front insert")
+      f"{(t_fork - m_all * G * INS_X[0] / 1000) / ((INS_X[1] - INS_X[0]) / 1000) / 2:.0f} N pulling on each front screw")
 
 # the whole arm: where the scanner meets it
 ZS, L2, L3, R = fp.shoulder_z.Value, fp.len_l2.Value, fp.len_l3.Value, fp.R.Value

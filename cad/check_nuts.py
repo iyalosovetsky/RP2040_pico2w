@@ -83,6 +83,16 @@ for tag, h, p in (("wrist fork clamp -y", "FK_Grub0_H", "FK_Grub0_N"), ("wrist f
     print("    %s: pocket x %.2f thick, y %.2f wide, floor %.2f under the screw axis; walls: behind %.2f, under %.2f, "
           "boss end %.2f, to the bore %.2f" % (tag, pb.XLength, pb.YLength, -pb.ZMin, *walls))
     check(tag, fk, c, "x", (0, 0, -1))
+# wrist fork: the four tool screws' nuts in the bridge (thread along z; pushed in from the fork's two sides, under the cheeks)
+fq = fa.getObject("Params")
+for k in range(4):
+    c, pb = axis_point(fa, "FK_ToolHole%d" % k, "FK_ToolNut%d" % k)
+    out = 1 if c.y > 0 else -1
+    if k == 0:
+        print("    fork tool nut: slot x %.2f wide, z %.2f high, |y| %.2f..%.2f; bridge under it %.2f, over it %.2f" % (
+            pb.XLength, pb.ZLength, pb.YMin, fq.fk_in.Value + fq.fk_t.Value, pb.ZMin + fq.fk_drop.Value,
+            -fq.fk_drop.Value + fq.fk_bridge_t.Value - pb.ZMax))
+    check("wrist fork tool nut %d (x %.0f, y %+.0f)" % (k, c.x, c.y), fk, V(c.x, c.y, pb.ZMin + 1.2 + 0.05), "z", (0, -out, 0), travel=12)
 # tool flanges
 for tag, part, h, p, ax in (("flange_z grub", "FlangeZ", "FZ_Grub", "FZ_Nut", "x"), ("flange_y grub", "FlangeY", "FY_Grub", "FY_Nut", "x")):
     c, pb = axis_point(tl, h, p)

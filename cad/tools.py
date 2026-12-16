@@ -2,7 +2,7 @@
 tools.py - parametric FreeCAD model of the J4 tool brackets, the tool flanges and the
 tool clamps (interchangeable end-of-arm tools).
 
-Two brackets bolt under the wrist fork's bridge (4x M3 into its heat inserts):
+Two brackets bolt under the wrist fork's bridge (4x M3x10 from below into the nuts in its side slots):
   bracket_z - plate under the fork, J4 vertical (body up, shaft down): J4 turns the tool
               about the vertical; the tool hangs coaxially under the J4 shaft.
   bracket_y - plate under the fork + side plate, J4 across the arm like J3 on the turret
@@ -44,9 +44,9 @@ doc.saveAs(out)
 
 PARAMS = [
     ("fk_drop",    "24 mm",   "wrist fork bridge bottom below the wrist axle (forearm.FCStd)"),
-    ("fk_in_x1",   "10 mm",   "fork inserts: x positions (forearm.FCStd FK_Insert*)"),
+    ("fk_in_x1",   "10 mm",   "fork screws: x positions (forearm.FCStd FK_ToolHole*)"),
     ("fk_in_x2",   "34 mm",   ""),
-    ("fk_in_y",    "7 mm",    "fork inserts: |y|"),
+    ("fk_in_y",    "7 mm",    "fork screws: |y|"),
     ("br_t",       "6 mm",    "bracket plate thickness (= pg27 mount_t)"),
     ("m3_clear",   "3.4 mm",  "M3 clearance"),
     ("m3_head_d",  "6.5 mm",  "M3 head counterbore"),
@@ -158,7 +158,7 @@ def link(name, obj, rot, x="0 mm", y="0 mm", z="0 mm"):
 
 
 def fork_bolts(prefix, z_bot, z_top):
-    """4x M3 up into the fork's inserts, heads counterbored from the bottom face."""
+    """4x M3 up into the nuts in the fork's bridge, heads counterbored from the bottom face."""
     t = []
     for k, (x, sy) in enumerate(((f"{P}fk_in_x1", 1), (f"{P}fk_in_x1", -1), (f"{P}fk_in_x2", 1), (f"{P}fk_in_x2", -1))):
         y = f"{sy} * {P}fk_in_y"

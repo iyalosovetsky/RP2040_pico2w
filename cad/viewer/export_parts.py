@@ -199,6 +199,7 @@ parts = {
     # wrist fork frame (origin on the wrist axle, keeps its orientation)
     "wrist_fork": shp("forearm", "WristFork"),
     "wrist_axle": shp("forearm", "WristAxle"),
+    "fork_nuts": shp("forearm", "ForkNuts"),
     "bracket_z": shp("tools", "BracketZ"),
     "bracket_y": shp("tools", "BracketY"),
     "flange_z": shp("tools", "FlangeZ"),

@@ -15,7 +15,8 @@ Builds cad/forearm.FCStd plus print files laid flat:
   elbow_plate.stl   - solid triangle on the elbow axle, 7 thick, keeps its orientation; a 608 in its hub
   elbow_washer.stl  - print 2: fills the 1.5 mm between the forearm and each plate's bearing
   wrist_fork.stl    - fork on the wrist axle, keeps its orientation; its bottom bridge
-                      (4x M3 inserts) takes the Z or Y tool bracket. Two M3x12, one in a boss
+                      takes the Z or Y tool bracket or the scanner mount on 4x M3 from below; their
+                      nuts are pushed into the bridge from the fork's two sides. Two M3x12, one in a boss
                       outside each cheek, come in level from behind and push the axle forward into
                       a V that runs through both cheeks and both bosses. Each nut drops from above
                       into a pocket with 4.9 mm of wall behind it. (The screws used to stand upright:
@@ -127,7 +128,11 @@ PARAMS = [
                               "they end 2.5 past the 40 mm axle"),
     ("fk_ear_x",   "13 mm",   "... rear face, behind the axle: 4.9 of wall behind the nut, and what an M3x12 reaches from"),
     ("fk_ear_top", "6 mm",    "... top of the block behind the axle: 2.8 over the nut's upper corner"),
-    ("ins_d",      "4.2 mm",  "M3 heat insert hole (tool bracket)"),
+    ("tool_scr_d", "3.4 mm",  "tool bracket screws up through the fork's bridge: M3 clearance"),
+    ("tool_nut_z", "2.2 mm",  "... bridge under their nuts: an M3x10 with 4.8 mm under its head still goes right through the nut"),
+    ("tool_nut_in", "3.45 mm", "... the nut slots end this far past the screw axis (a nut's corner is 3.18 out)"),
+    ("tool_neck_w", "5.5 mm", "... the slots' mouths are the nut's own width: it is pushed past them and does not shake out"),
+    ("tool_neck_l", "1.2 mm", "... and this long"),
     ("grub_d",     "3.2 mm",  "M3 grub"),
     ("fa_grub_y",  "4 mm",    "forearm's two elbow grubs at +-this along the axle (hub |y| < 7.5; each nut slot opens on its own face)"),
     ("nut_w",      "5.7 mm",  "M3 nut across flats"),
@@ -454,11 +459,27 @@ fk_tools = [
 # one screw per end, so the axle cannot rock on either. Both come in level from behind (the key passes under
 # the post, outside the forearm) and push the axle forward: that is also the way the load seats it, the
 # upper rod holds the fork back by its post against the weight of the tool in front.
-for k, (x, y) in enumerate(((10, 7), (10, -7), (34, 7), (34, -7))):
-    fk_tools.append(cyl_z(f"FK_Insert{k}", f"{P}ins_d / 2", f"-{P}fk_drop - 1 mm", f"-{P}fk_drop + {P}fk_bridge_t + 1 mm",
-                          f"{x} mm", f"{y} mm"))
+#
+# The tool brackets hang on 4x M3 from below. The screws stand 1.5 mm from the cheeks (the pattern is kept: the
+# brackets and the scanner mount are made for it), so neither a nut nor a screw head can lie on the bridge there.
+# Each nut is pushed in from the fork's side instead, under the cheek, along a slot inside the bridge: the screw
+# pulls it down onto tool_nut_z of solid bridge, and the roof over it keeps it down while the screw is started.
+# The screw hole goes on through the roof, so a screw that is too long comes out into the fork and breaks nothing.
+# Printed bridge down, the slots' roofs are 5.7 mm bridges.
+FORK_SCREWS = ((10, 7), (10, -7), (34, 7), (34, -7))
+nz0 = f"-{P}fk_drop + {P}tool_nut_z"
+for k, (x, y) in enumerate(FORK_SCREWS):
+    a, b = f"{abs(y)} mm - {P}tool_nut_in", f"{fk_out} - {P}tool_neck_l"          # the slot, |y| from .. to
+    c, d = f"{fk_out} - {P}tool_neck_l - 0.01 mm", f"{fk_out} + 1 mm"              # its mouth
+    ys, ym = ((a, b), (c, d)) if y > 0 else ((f"-({b})", f"-({a})"), (f"-({d})", f"-({c})"))
+    fk_tools += [
+        cyl_z(f"FK_ToolHole{k}", f"{P}tool_scr_d / 2", f"-{P}fk_drop - 1 mm", f"-{P}fk_drop + {P}fk_bridge_t + 1 mm",
+              f"{x} mm", f"{y} mm"),
+        box(f"FK_ToolNut{k}", f"{x} mm - {P}nut_w / 2", f"{x} mm + {P}nut_w / 2", *ys, nz0, f"{nz0} + {P}nut_t"),
+        box(f"FK_ToolNeck{k}", f"{x} mm - {P}tool_neck_w / 2", f"{x} mm + {P}tool_neck_w / 2", *ym, nz0, f"{nz0} + {P}nut_t"),
+    ]
 wrist_fork = cut("WristFork", fuse("FK_Solid", fk_parts), fk_tools)
-wrist_fork.Label = "Wrist fork (print), tool brackets bolt under it"
+wrist_fork.Label = "Wrist fork (print), tool brackets bolt under it: 4x M3 nuts in its side slots"
 
 # ------------------------------------------------------------- axles ---
 elbow_axle = cyl_y("ElbowAxle", f"{P}axle_d / 2", "-18 mm", f"{P}pl_y0 + {P}pl_t")
@@ -581,6 +602,23 @@ PIN_LABEL = {
     "PinE": "Pin E, crank / drive rod: M4x8 countersunk + plain nut in the crank (bought)",
     "PinF": "Pin F, forearm tail / drive rod: M4x35 cap head, washer, nyloc (bought)",
 }
+
+
+def fork_nuts():
+    """the four M3 nuts (5.5 across flats, 2.4) in the fork's side slots, flats along the slot, lying on its floor"""
+    r, z = 2.75 / math.cos(math.radians(30)), -ss.fk_drop.Value + ss.tool_nut_z.Value
+    out = []
+    for x, y in FORK_SCREWS:
+        pts = [App.Vector(x + r * math.cos(math.radians(60 * i + 30)), y + r * math.sin(math.radians(60 * i + 30)), z)
+               for i in range(7)]
+        out.append(Part.Face(Part.makePolygon(pts)).extrude(App.Vector(0, 0, 2.4))
+                   .cut(Part.makeCylinder(1.5, 4, App.Vector(x, y, z - 1))))
+    return Part.makeCompound(out)
+
+
+fk_nuts = doc.addObject("Part::Feature", "ForkNuts")
+fk_nuts.Shape, fk_nuts.Visibility = fork_nuts(), False
+fk_nuts.Label = "4x M3 nut in the fork's side slots: the tool bracket's screws (bought)"
 pins = {}
 for n, shp_ in pin_hardware().items():
     o = doc.addObject("Part::Feature", n)
@@ -610,6 +648,7 @@ def moving(j2, j3):
         "B609_Wrist": posed(b609_wrist.Shape, j3, k["E"]),
         "B609_Elbow": posed(b609_e1.Shape.fuse(b609_e2.Shape), j2, k["E"]),
         "WristAxle": posed(wrist_axle.Shape, 0, k["W"]),
+        "ForkNuts": posed(fk_nuts.Shape, 0, k["W"]),
         "UpperArmJ2": posed(uad.getObject("UpperArmJ2").Shape, j2, k["O"]),
         "UpperArmJ3": posed(uad.getObject("UpperArmJ3").Shape, j2, k["O"]),
         **{f"Spacer{i}": posed(uad.getObject(f"Spacer{i}").Shape, j2, k["O"]) for i in range(3)},
@@ -622,7 +661,7 @@ def moving(j2, j3):
 asm = doc.addObject("App::DocumentObjectGroup", "Assembly_pose")
 for n, s in moving(ss.pose_j2.Value, ss.pose_j3.Value).items():
     if n in ("Forearm", "ElbowPlate", "WristFork", "RodDrive", "RodLevLow", "RodLevUp", "ElbowAxle", "WristAxle",
-             "B609_Wrist", "B609_Elbow", "B609_ElbowPlate", "ElbowWashers") or n.startswith("Pin"):
+             "B609_Wrist", "B609_Elbow", "B609_ElbowPlate", "ElbowWashers", "ForkNuts") or n.startswith("Pin"):
         o = doc.addObject("Part::Feature", "Posed_" + n)
         o.Shape = s
         asm.addObject(o)
@@ -663,6 +702,13 @@ export(wrist_fork, "wrist_fork", 0)     # bridge on the bed, cheeks up (support 
 for o in (forearm, rod_drive, rod_low, rod_up, elbow_plate, wrist_fork):
     s = o.Shape
     print(f"{o.Name:11s} vol {s.Volume / 1000:6.2f} cm3 valid {s.isValid()} solids {len(s.Solids)}")
+# the tool nuts: nothing of the fork in them, plastic under and over them, the forearm's tip clear of a long screw
+fkz, nzt = -ss.fk_drop.Value, -ss.fk_drop.Value + ss.tool_nut_z.Value + ss.nut_t.Value
+print(f"fork tool nuts: in the fork {fk_nuts.Shape.common(wrist_fork.Shape).Volume:.2f} mm3; bridge under them "
+      f"{ss.tool_nut_z.Value:.1f}, over them {fkz + ss.fk_bridge_t.Value - nzt:.1f} mm; slots "
+      f"{ss.fk_in.Value + ss.fk_t.Value - FORK_SCREWS[0][1] + ss.tool_nut_in.Value:.1f} deep from the fork's sides; "
+      f"over the rear screws {-math.sqrt(ss.fa_end_r.Value ** 2 - FORK_SCREWS[0][0] ** 2) - (fkz + ss.fk_bridge_t.Value):.1f} mm "
+      "to the forearm's tip")
 
 # ------------------------------------------------- interference sweep ---
 pgd = App.getDocument("pg27")
