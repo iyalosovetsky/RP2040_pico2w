@@ -4,10 +4,12 @@ electronics.py - mount for the BTT SKR Pico V1.0 control board, the servo adapte
 Builds cad/electronics.FCStd and the print files
   skr_plate.stl/.step  - flat plate with standoffs for the SKR Pico and a rail for the motor leads; 2x M3x12 into
                          nuts in the pad on the J1 collar's rear half (limits.py). Its left end is cut on a
-                         45 deg mitre with two ramps behind it for the wing.
+                         45 deg mitre with a key on it, and two ramps behind it for the wing.
   servo_wing.stl/.step - flat plate with standoffs for the servo adapter, a hole for the table's socket and a
-                         cradle for the 12 V jack; 4x M3x12 through its two ears into the board plate's ramps.
+                         cradle for the 12 V jack; 4x M3x10 through its two ears into nuts in the board plate's ramps.
 Print both lying down, standoffs up, no supports.
+No screw cuts its own thread in the plastic: every one goes into a nut that lies in a slot open only upwards (as
+the parts stand on the arm; one of them, under the upper ramp, at 45 deg) - M2.5 nuts in the eight standoffs, M3 nuts in the ramps.
 Needs base, turret, limits and pg27 .FCStd in the same folder; the shared numbers are in endstop_dims.py.
 
 Run headless:
@@ -32,7 +34,8 @@ it goes round the housing: the far corner of the adapter is 115 mm from the J1 a
 plate (the pictures are cad/doc/skr_plate_wing.png, the wing laid flat, and cad/doc/skr_plate_bend.png, from above).
 The joint: the board plate's left end is a mitre the wing's front face lies on, and on its back face there are two
 ramps, one under the PCB's lower edge and one over its upper edge; the wing has an ear 17.5 long over each, and
-two M3x12 go through each ear into the ramp (self-tapping, pilot 2.6). The ears are that long and the screws
+two M3x10 go through each ear into nuts in the ramp. A key on the mitre sits in a groove of the wing, so the
+plastic sets where the wing is and the screws only press it on. The ears are that long and the screws
 doubled because the table's plug is pushed in and pulled out 26 mm from the bend. The UART plug goes in between
 the ears; the motor leads cross the upper ear on their way from the tab to the rail.
 On the wing:
@@ -57,17 +60,18 @@ the board's right end. Left alone the leads stand up over the plugs into the tur
 The table's plug goes in from behind the wing. Everything stays under z 98, below the turret and its motors.
 
 Fitting:
-  1. Two M3 nuts into the pad's slots from above, before the collar goes round the housing.
+  1. Two M3 nuts into the pad's slots from above, before the collar goes round the housing. Nuts into the two
+     parts, from above, while the boards are off: an M2.5 nut into every standoff (8), two M3 nuts into each ramp
+     (4; the one nearer the bend goes down a groove in the plate's back).
   2. Collar on and set as limits.py says.
   3. Solder the tails to the GX16 socket and both pairs to the 12 V jack (centre pin +: the lug at its back).
      GX16 into its hole in the wing, nut on the front. The jack's pairs through the window under the cradle, the
      jack down into the cradle behind the lip, a small zip tie through the two side windows and over it.
   4. Board plate on the pad, 2x M3x12 cap heads from behind into the pad nuts.
   5. Boards on the standoffs - the SKR Pico with its motor plugs up, USB-C to the right seen from behind, the
-     adapter on the wing with its servo ports up: 4x M2.5x8 each, straight into the 2.2 holes (self-tapping in
-     PETG; don't over-tighten).
-  6. UART plug into the SKR, then the wing: its ears onto the ramps, 4x M3x12 cap heads through the ears,
-     screwdriver from behind and to the left. Don't over-tighten these either.
+     adapter on the wing with its servo ports up: 4x M2.5x8 each (x6 will do) into the nuts in the standoffs.
+  6. UART plug into the SKR, then the wing: its groove onto the key, its ears onto the ramps, 4x M3x10 cap heads
+     through the ears into the nuts, screwdriver from behind and to the left.
   7. Motor plugs in, each lead bent back over its plug onto the rail and tied; the bundle from the turret tied
      to the tab with no more slack than the half turn of J1 needs.
 """
@@ -109,7 +113,15 @@ HEAD_OUT = 3.5                         # the headers stand this far past the PCB
 
 # placement (world = base frame): the PCB's back face at x = -PCB_X, centred on y = 0, z PCB_Z0..+56
 PAD_X = ES.SKR_PAD_X                   # pad's flat face (J1 collar, rear half) at x = -PAD_X
-PL_T, ST_H, ST_R = 4.0, 5.0, 3.5       # plate, standoffs
+PL_T, ST_H = 4.0, 5.0                  # plate, standoffs
+# Fasteners (the user, 2026-12-16: embedded fasteners, and joined parts that hold their place by their shape).
+# No screw cuts its own thread: each goes into a nut lying in a slot that is open only upwards, as the parts
+# stand on the arm - it is dropped in from above, cannot turn and cannot fall out.
+N25_AF, N25_T = 5.0, 2.0               # M2.5 nut: across the flats, thick
+N3_AF, N3_T = 5.5, 2.4                 # M3 nut
+NUT_CLR, NUT_CLR_T = 0.2, 0.3          # a slot is this much wider than the flats and thicker than the nut
+ST_ROOF = 1.2                          # standoff: plastic between the PCB and its nut
+ST_WALL, ST_END = 1.0, 0.8             # ... beside the nut's flats, and under its lower corner
 PCB_X = PAD_X + PL_T + ST_H            # 71
 PCB_Z0 = 24.0
 PCB_Z1 = PCB_Z0 + B_W
@@ -131,12 +143,19 @@ BEND_Y, BEND_A = 52.0, 45.0            # the bend line: the board plate's back l
 # first motor-lead tie on the rail and to the gusset under the plate - with two screws in each, and the plate's
 # end carries the wing's front face on a mitre. For a 50 N push that is about 40 N a screw, 75 N for a pull.
 LAP = 17.5                             # the wing's two ears lie this far back over the ramps on the board plate
-LAP_T = (5.0, 12.5)                    # the screws in each ear, back from the bend line
+LAP_T = (4.5, 11.0)                    # the screws in each ear, back from the bend line
+# Their nuts lie in the ramp, parallel to its face, LAP_NUT_S deep under it (1.2 of plastic between the ear and
+# the nut). The numbers are what the ramp has room for: 0.8 between the two slots; the far one's back corner
+# comes out flush at the ramp's end wall (a nick there, the nut stays in); the near one's corner dips 1.5 into
+# the plate's back, so its slot goes on up the plate as a groove - on the lower ramp that is the way the nut comes in.
+LAP_NUT_S = (1.2, 1.2 + N3_T + 0.2)
+# the key: a rib on the plate's mitre in a groove of the wing's front face, between the ears. It sets the wing
+# along the mitre and up-down; the wing goes on straight towards the ramps, the way the screws go
+KEY_Y, KEY_H, KEY_Z, KEY_CLR = (1.4, 3.4), 1.5, (43.0, 78.0), 0.15
 A_Y0 = BEND_Y + 12.0                   # clear of the SKR's UART plug, which goes in between the two ears
 A_Y1 = A_Y0 + A_L
 A_Z1 = PCB_Z1                          # top edge level with the SKR's
 A_Z0 = A_Z1 - A_W
-A_ST_R = 3.0
 # the wing under the adapter: the table's GX16 socket (its plug goes in from behind) and the 12 V jack
 WING_Y1 = A_Y1 + 4.0
 # Measured on the arm (the user, 2026-12-16): 16 mm of room under the plate's lower edge at the wing, where the
@@ -150,7 +169,7 @@ LAPS = ((WING_Z0 + 3.5, PCB_Z0 - 1.0), (PCB_Z1 + 0.5, PCB_Z1 + 14.0))   # the ea
                                                                   # upper one, the UART plug's room between them.
 # The lower one starts 3.5 higher than the wing: the gusset's slope is under the plate's corner there, 4.3 away, and
 # the plate sits about 3 lower on the arm than here - with that it is still 2.0 away (checked with the plate moved).
-LAP_PILOT, LAP_CLEAR = 2.6, 3.4        # M3x12 self-tapping into the ramp, through the ear
+LAP_CLEAR = 3.4                        # M3x10 through the ear and the ramp, into the nut
 GX_D, GX_NUT = 16.2, 22.0              # GX16: thread 15.5 measured; nut across the corners
 GX_Y, GX_Z = BEND_Y + 26.0, 23.0       # its tails clear of a screwdriver on the table screw in front of the wing;
                                        # the nut's corners stay 2 inside the wing's lower edge
@@ -217,6 +236,31 @@ def prism(pts, z0, z1):
     return Part.Face(w).extrude(V(0, 0, z1 - z0))
 
 
+def nut_x(af, t, x0, y, z):
+    """Hex nut with its axis along x, a corner up - the way it drops into a slot."""
+    r = af / math.sqrt(3)
+    pts = [V(x0, y + r * math.sin(math.radians(60 * k)), z + r * math.cos(math.radians(60 * k))) for k in range(6)]
+    return Part.Face(Part.makePolygon(pts + [pts[0]])).extrude(V(t, 0, 0))
+
+
+def nut_post(x_top, x_base, y, z, z_max=1e9, tilt=0.0):
+    """Standoff for an M2.5 screw into a nut: a square post from the plate's face (x_base) to the PCB (x_top, further
+    back), corners rounded. Returns the post, what to cut out of it - the screw's hole and the nut's slot, open at
+    the top - and the nut. tilt: the slot's way in leans that many degrees from straight up towards -y."""
+    w = (N25_AF + NUT_CLR) / 2
+    lo = N25_AF / math.sqrt(3) + 0.1
+    top = z + w + ST_WALL + 0.1
+    post = box(x_top, x_base + 0.01, y - w - ST_WALL, y + w + ST_WALL, z - lo - ST_END, top)
+    post = post.common(cyl_x(w + ST_WALL + 1.0, x_top - 1, x_base + 1, y, z))
+    xs = x_top + ST_ROOF
+    cut = box(xs, xs + N25_T + NUT_CLR_T, y - w, y + w, z - lo, top + 9.0).fuse(cyl_x(1.4, x_top - 1, x_base + PL_T + 1, y, z))
+    nut = nut_x(N25_AF, N25_T, xs + 0.05, y, z)
+    for q in (post, cut, nut):
+        q.rotate(V(0, y, z), V(1, 0, 0), tilt)
+    post = post.common(box(x_top - 1, x_base + 1, y - 20, y + 20, z - 20, min(top, z_max)))
+    return post, cut, nut
+
+
 def to_w(shape):
     """The wing and what it carries: from the flat layout into place, turned about the bend line."""
     s = shape.copy()
@@ -260,9 +304,14 @@ show("SkrKeepOut", keep, "SKR Pico: room for its parts, plugs and solder joints 
 # ----------------------------------------------------------------- plate ---
 PY0, PY1 = uv(B_L, 0)[0] + 17.5, B_L / 2      # under the hole pairs, clear of the terminals' solder
 plate = box(-PAD_X - PL_T, -PAD_X, PY0, PY1, PCB_Z0, PCB_Z1)
-stand = [cyl_x(ST_R, -PCB_X, -PAD_X - PL_T + 0.01, *uv(u, v)) for u, v in HOLES]
-plate = plate.fuse(stand)
 xp0, xp1 = -PAD_X - PL_T, -PAD_X
+# the post next to the wing has the upper ramp over it: its nut goes in at 45 deg, from the board's side of the ramp
+POST_TILT = {(3.5, 3.5): 45.0}
+posts = [nut_post(-PCB_X, xp0, *uv(u, v), z_max=PCB_Z1 + 0.3, tilt=POST_TILT.get((u, v), 0.0)) for u, v in HOLES]
+plate = plate.fuse([q[0] for q in posts])
+# the lower posts reach 0.3 under the plate's edge: the plate comes down with them there
+plate = plate.fuse([box(xp0, xp1, q[0].BoundBox.YMin, q[0].BoundBox.YMax, q[0].BoundBox.ZMin, PCB_Z0 + 0.01)
+                    for q in posts if q[0].BoundBox.ZMin < PCB_Z0])
 # on to the bend line: a bridge behind the UART plug, a part below the SKR's level for the lower ear, the rail
 plate = plate.fuse([box(xp0, xp1, PY1 - 0.01, BEND_Y, PCB_Z0, PCB_Z1),
                     box(xp0, xp1, PLATE_LOW_Y0, BEND_Y, LAPS[0][0], PCB_Z0 + 0.01),
@@ -275,13 +324,23 @@ plate = plate.fuse(prism([(xp0, BEND_Y), (xp0, BEND_Y - 0.5), (xp1, BEND_Y - 0.5
                          WING_Z0, RAIL_Z1))
 plate = plate.fuse([prism([(xp0, BEND_Y), (xp0 - LAP * sa, BEND_Y - LAP * ca), (xp0 + 0.5, BEND_Y - LAP * ca),
                            (xp0 + 0.5, BEND_Y)], z0, z1) for z0, z1 in LAPS])
+plate = plate.fuse(to_w(box(xp0 - KEY_H, xp0 + 0.3, BEND_Y + KEY_Y[0], BEND_Y + KEY_Y[1], *KEY_Z)))    # the key
 LAP_SCREWS = [(BEND_Y - t, (z0 + z1) / 2) for z0, z1 in LAPS for t in LAP_T]
-pcuts = [cyl_x(1.1, -PCB_X - 1, -PAD_X + 1, *uv(u, v)) for u, v in HOLES]          # M2.5 self-tapping
+pcuts = [q[1] for q in posts]                                                   # M2.5 into the nuts in the posts
 pcuts += [cyl_x(1.7, -PAD_X - PL_T - 1, -PAD_X + 1, sg * SCR_Y, SCR_Z) for sg in (1, -1)]
 # a window between the standoffs: air for the board's underside, less to print
 pcuts.append(box(-PAD_X - PL_T - 1, -PAD_X + 1, uv(56.0, 0)[0], uv(9.0, 0)[0], PCB_Z0 + 9, SCR_Z - 6))
 pcuts.append(box(-PAD_X - PL_T - 1, -PAD_X + 1, uv(56.0, 0)[0], uv(9.0, 0)[0], SCR_Z + 6, PCB_Z1 - 9))
-pcuts += [to_w(cyl_x(LAP_PILOT / 2, xp0 - 0.5, xp0 + 14.0, y, z)) for y, z in LAP_SCREWS]
+pcuts += [to_w(cyl_x(LAP_CLEAR / 2, xp0 - 0.5, xp0 + 7.0, y, z)) for y, z in LAP_SCREWS]
+# the ramps' nut slots, in the wing's flat layout (x into the ramp from its face, y back from the bend line)
+n3w, n3lo = (N3_AF + NUT_CLR) / 2, N3_AF / math.sqrt(3) + 0.1
+lap_nuts = []
+for z0, z1 in LAPS:
+    for i, t in enumerate(LAP_T):
+        zc = (z0 + z1) / 2
+        pcuts.append(to_w(box(xp0 + LAP_NUT_S[0], xp0 + LAP_NUT_S[1], BEND_Y - t - n3w, BEND_Y - t + n3w,
+                              zc - n3lo, z1 + 9.0)))      # on up: the way in (on the lower ramp past a standoff's corner)
+        lap_nuts.append(nut_x(N3_AF, N3_T, xp0 + LAP_NUT_S[0] + 0.1, BEND_Y - t, zc))
 
 
 def tie_pair(y, z, gap, upright=True, x0=xp0, x1=xp1):
@@ -300,7 +359,7 @@ for y in RAIL_TIES:
     pcuts += [box(xp0 - 1, xp1 + 1, y - TIE_L / 2, y + TIE_L / 2, RAIL_SLOT_Z - TIE_W / 2, RAIL_SLOT_Z + TIE_W / 2),
               box(xp0 - 1, xp1 + 1, y - TIE_L / 2, y + TIE_L / 2, RAIL_Z1 - RAIL_NOTCH, RAIL_Z1 + 1)]
 plate = plate.cut(pcuts[0].fuse(pcuts[1:])).removeSplitter()
-pl = show("SkrPlate", plate, "Board plate (print): SKR Pico, the rail for the motor leads, ramps for the wing; 2x M3x12 into the pad")
+pl = show("SkrPlate", plate, "Board plate (print): SKR Pico on nuts in its standoffs, the rail for the motor leads, key and ramps with nuts for the wing; 2x M3x12 into the pad")
 
 # ------------------------------------------------------------------ wing ---
 # flat layout: front face at x = wx1 (the board plate's back face carried on), back face and standoffs towards -x
@@ -311,7 +370,8 @@ wing = box(wx0, wx1, BEND_Y, WING_Y1, WING_Z0, A_Z1)
 wing = wing.fuse([box(wx0, wx1, BEND_Y - LAP, BEND_Y + 0.01, z0, z1) for z0, z1 in LAPS] +
                  [box(wx0, wx1, TAB_Y[0], TAB_Y[1], A_Z1 - 0.01, TAB_Z1)])
 A_HOLES = [(A_Y0 + A_L / 2 + sy * A_HX / 2, A_Z0 + A_W / 2 + sz * A_HZ / 2) for sy in (1, -1) for sz in (1, -1)]
-wing = wing.fuse([cyl_x(A_ST_R, a_xb, wx0 + 0.01, y, z) for y, z in A_HOLES])
+aposts = [nut_post(a_xb, wx0, y, z, z_max=A_Z1) for y, z in A_HOLES]
+wing = wing.fuse([q[0] for q in aposts])
 # the 12 V jack's cradle
 jw = JK_W / 2 + JK_CLR_W / 2
 cradle = [box(wx0 - JK_LIP_H, wx0 + 0.01, JK_Y1, WING_Y1, JK_Z - jw - JK_WALL, JK_Z + jw + JK_WALL),            # lip
@@ -320,7 +380,9 @@ cradle += [box(wx0 - JK_WALL_H, wx0 + 0.01, JK_Y1 - JK_POST_L, JK_Y1, JK_Z + sg 
            if sg > 0 else
            box(wx0 - JK_WALL_H, wx0 + 0.01, JK_Y1 - JK_POST_L, JK_Y1, JK_Z - jw - JK_WALL, JK_Z - jw) for sg in (1, -1)]
 wing = wing.fuse(cradle)
-wcuts = [cyl_x(1.1, a_xb - 1, wx1 + 1, y, z) for y, z in A_HOLES]                   # M2.5 self-tapping
+wcuts = [q[1] for q in aposts]                                                  # M2.5 into the nuts in the posts
+wcuts.append(box(wx1 - KEY_H - 0.2, wx1 + 1, BEND_Y + KEY_Y[0] - KEY_CLR, BEND_Y + KEY_Y[1] + KEY_CLR,
+                 KEY_Z[0] - 0.3, KEY_Z[1] + 0.3))                                 # the groove for the plate's key
 wcuts += [cyl_x(LAP_CLEAR / 2, wx0 - 1, wx1 + 1, y, z) for y, z in LAP_SCREWS]
 wcuts.append(cyl_x(GX_D / 2, wx0 - 1, wx1 + 1, GX_Y, GX_Z))
 # the jack's lugs: a window under it from behind the posts to the back wall, and a notch in the wall for the
@@ -337,7 +399,7 @@ for t in (((TAB_Y[0] + TAB_Y[1]) / 2, PCB_Z1 + 6.5, 9.5, True),   # the bundle f
 wing = wing.cut(wcuts[0].fuse(wcuts[1:])).removeSplitter()
 wing_flat = wing
 wing = to_w(wing_flat)
-wg = show("ServoWing", wing, "Wing (print): servo adapter, GX16 for the table, 12 V jack; 4x M3x12 into the board plate's ramps")
+wg = show("ServoWing", wing, "Wing (print): servo adapter on nuts in its standoffs, GX16 for the table, 12 V jack; groove for the plate's key, 4x M3x10 into the nuts in the ramps")
 
 # ------------------------------------------------- servo adapter, sockets (dummies) ---
 # drawing coordinates of the adapter: a from its left edge, b from its bottom edge, seen from the parts' side
@@ -392,9 +454,13 @@ skeep = to_w(Part.makeCompound([cyl_x(10.0, wx0 - 60.0, wx1 + 22.0, GX_Y, GX_Z),
                                 plug12_flat]))
 show("SocketKeepOut", skeep, "Sockets: room for the plugs behind the wing and the tails in front of it (check only)", vis=False)
 # the two screws of the joint (cap heads on the ears) and a screwdriver standing on the table screw in front of the wing
-lap_scr = to_w(Part.makeCompound([cyl_x(2.75, wx0 - 3.0, wx0, y, z).fuse(cyl_x(1.5, wx0 - 0.01, wx0 + 12.0, y, z))
+lap_scr = to_w(Part.makeCompound([cyl_x(2.75, wx0 - 3.0, wx0, y, z).fuse(cyl_x(1.5, wx0 - 0.01, wx0 + 10.0, y, z))
                                   for y, z in LAP_SCREWS]))
-show("WingScrews", lap_scr, "4x M3x12 cap head: wing to the board plate, self-tapping into the ramps")
+show("WingScrews", lap_scr, "4x M3x10 cap head: wing to the board plate, into the nuts in the ramps")
+lap_nut = to_w(Part.makeCompound(lap_nuts))
+show("WingNuts", lap_nut, "4x M3 nut in the board plate's ramps, dropped in from above")
+brd_nut = Part.makeCompound([q[2] for q in posts] + [to_w(q[2]) for q in aposts])
+show("BoardNuts", brd_nut, "8x M2.5 nut in the standoffs, dropped in from above; 8x M2.5x8 through the boards")
 _r = bp.screw_r.Value
 driver = cyl(3.5, _r * math.cos(math.radians(135)), _r * math.sin(math.radians(135)), FL_T + 5, PCB_Z1 + 18.0)
 
@@ -447,8 +513,46 @@ pw_m = pw_flat.mirror(V(0, 0, JK_Z), V(0, 0, 1))      # a jack of the other hand
 print(f"12 V jack in its cradle: overlap {wing_flat.common(pw_flat).Volume:.2f} mm3, other hand {wing_flat.common(pw_m).Volume:.2f} mm3; "
       f"plug to the wing {plug12_flat.distToShape(wing_flat)[0]:.2f} mm")
 print(f"wing on the board plate: {wing.distToShape(plate)[0]:.2f} mm, common {wing.common(plate).Volume:.2f} mm3; "
-      f"joint screws' bite in the pilot holes {lap_scr.common(plate).Volume + lap_scr.common(wing).Volume:.1f} mm3 "
-      f"(holes off line: up to {4 * math.pi * 1.5 ** 2 * 12:.0f}), their heads to the SKR's parts and plugs {lap_scr.distToShape(keep)[0]:.2f} mm")
+      f"joint screws in their holes: overlap {lap_scr.common(plate).Volume + lap_scr.common(wing).Volume:.2f} mm3, in their nuts "
+      f"{lap_scr.common(lap_nut).Volume:.0f} mm3 (full: {4 * math.pi * 1.5 ** 2 * N3_T:.0f}), "
+      f"their heads to the SKR's parts and plugs {lap_scr.distToShape(keep)[0]:.2f} mm")
+both = plate.fuse(wing)
+
+
+AX_W = V(math.cos(math.radians(BEND_A)), -math.sin(math.radians(BEND_A)), 0)      # the wing's x, turned into place
+
+
+def held(nut, name, ax, tilt=0.0):
+    """A nut in its slot (ax: its axis; tilt: its way in, degrees from straight up towards -y): touches nothing,
+    0.6 mm any way but out runs into plastic, and the way in is free for 9 mm."""
+    up = V(0, -math.sin(math.radians(tilt)), math.cos(math.radians(tilt)))
+    side = ax.cross(up)
+    res = {"in place": nut.common(both).Volume}
+    for k, d in (("out", up), ("back", up * -1), ("along the screw +", ax), ("along the screw -", ax * -1),
+                 ("sideways +", side), ("sideways -", side * -1)):
+        m = nut.copy()
+        m.translate(d * 0.6)
+        res[k] = m.common(both).Volume
+    way = 0.0
+    for k in range(1, 19):
+        m = nut.copy()
+        m.translate(up * (0.5 * k))
+        way = max(way, m.common(both).Volume)
+    ok = res["in place"] < 0.01 and way < 0.01 and all(v > 0.3 for k, v in res.items() if k not in ("in place", "out"))
+    print(f"  {name}: " + ("held, way in free" if ok else "NOT RIGHT") + f"  (way in {way:.2f}, " + ", ".join(f"{k} {v:.2f}" for k, v in res.items()) + ")")
+
+
+print("nuts in their slots (overlap with the two parts in mm3: on the way in, in place, and moved 0.6 mm each way):")
+for i, n in enumerate(lap_nut.Solids):
+    held(n, f"M3 in the {'lower' if i < 2 else 'upper'} ramp, {'near' if i % 2 == 0 else 'far from'} the bend", AX_W)
+for i, n in enumerate(brd_nut.Solids):
+    held(n, f"M2.5 under the {'SKR Pico' if i < 4 else 'adapter'}, post {i % 4 + 1}", V(1, 0, 0) if i < 4 else AX_W,
+         POST_TILT.get(HOLES[i], 0.0) if i < 4 else 0.0)
+kw = to_w(box(wx1 - KEY_H - 0.2, wx1, BEND_Y + KEY_Y[0] - KEY_CLR, BEND_Y + KEY_Y[1] + KEY_CLR, KEY_Z[0] - 0.3, KEY_Z[1] + 0.3))
+print(f"key in its groove: {kw.common(plate).Volume:.0f} mm3 of key inside ({KEY_H * (KEY_Y[1] - KEY_Y[0]) * (KEY_Z[1] - KEY_Z[0]):.0f} is all of it)")
+for nm, sh, dz in (("SKR Pico", pcb, 0), ("adapter", to_w(apcb), 0)):
+    part = plate if nm == "SKR Pico" else wing
+    print(f"posts under the {nm}: PCB to the part {sh.distToShape(part)[0]:.2f} mm, overlap {sh.common(part).Volume:.2f} mm3")
 print("screwdriver on the table screw in front of the wing: " +
       ", ".join(f"{k} {driver.distToShape(v)[0]:.1f}" for k, v in mine.items() if k in ("SkrPlate", "ServoWing", "TableSocket", "SocketKeepOut")) + " mm")
 far = max(math.hypot(v.x, v.y) for k in ("ServoWing", "ServoAdapterKeepOut") for v in (p.Point for p in mine[k].Vertexes))
