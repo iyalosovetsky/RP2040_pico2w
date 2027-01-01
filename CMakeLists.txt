@@ -144,6 +144,9 @@ if(ROBOT_ARM)
     # arm_table.c (M104) puts step pulses on the A driver from outside the planner: needs hal.stepper.output_step
     # and claim_motor, which the driver only has with this.
     target_compile_definitions(grblHAL PUBLIC STEP_INJECT_ENABLE=1)
+    # No reset / e-stop input: with four axes the SKR Pico map puts it on the SERVOS header (GPIO29), and that
+    # header's +5V and GND feed the WiFi bridge (bridge/). The arm is stopped from the page or by its power switch.
+    target_compile_definitions(grblHAL PUBLIC CONTROL_ENABLE=0)
     target_compile_definitions(grblHAL PUBLIC DEFAULT_DIR_SIGNALS_INVERT_MASK=0) # Set per joint with $3 once wired.
     # Limit switches: COM + NO to GND on X/Y/Z-STOP. The board pulls the inputs up and the driver reads a high input as
     # triggered, so NO switches need their axes inverted ($5). A (J4) has no switch: its empty input is inverted too, so it reads released.
