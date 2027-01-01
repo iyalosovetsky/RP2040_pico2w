@@ -381,6 +381,9 @@ It does not cover WiFi, lwIP or the USB host (`http_server.c`, `usb_host_cdc.c`,
 v0.5 (USB host link, WiFi, REST API, the rig's page) worked end-to-end on real hardware
 (Pico W + SKR Pico) as of 2026-09-15. v0.6 (2027-01-01: the arm's console and model in the
 firmware, `/api/jog`, `/api/jogcancel`, the status fields above, 100 ms polling) builds for
-`pico_w` and `pico2_w` and was tried on a PC only (`host/`, against the simulated board and,
-reading only, against the real one) - **not yet flashed to a Pico**: how long the 1 MB of
-pages takes to load over its WiFi, and ten polls a second on lwIP, are still to be seen.
+`pico_w` and `pico2_w`. Its logic was tried on a PC (`host/`, against the simulated board
+and, reading only, against the real one). Flashed to the Pico W the same day, with no
+board on its USB port yet: it joined the saved network, the console's page came over WiFi
+in under a second (the 0.8 MB model in 0.65 s, a `304` in 25 ms), and fifty status polls at
+ten a second took 26 ms each (worst 130 ms), none lost. **Still to be seen: the USB host
+link to the SKR Pico with this version, and the arm moved from the page through it.**
