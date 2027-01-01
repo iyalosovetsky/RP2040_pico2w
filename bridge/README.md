@@ -389,5 +389,8 @@ firmware, `/api/jog`, `/api/jogcancel`, the status fields above, 100 ms polling)
 and, reading only, against the real one). Flashed to the Pico W the same day, with no
 board on its USB port yet: it joined the saved network, the console's page came over WiFi
 in under a second (the 0.8 MB model in 0.65 s, a `304` in 25 ms), and fifty status polls at
-ten a second took 26 ms each (worst 130 ms), none lost. **Still to be seen: the USB host
-link to the SKR Pico with this version, and the arm moved from the page through it.**
+ten a second took 26 ms each (worst 130 ms), none lost. Then plugged into the SKR Pico
+(OTG, fed from its SERVOS header): the bridge found the board, read its settings, and a
+joint was jogged from the page at `http://roboarm.lan/`; forty polls over ten seconds, none
+lost, the servo's angle in every one. Not tried on the device: the `/wifi` form, the
+bridge's own access point, the rig's page `/rig`.
