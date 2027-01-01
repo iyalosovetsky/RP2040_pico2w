@@ -1452,7 +1452,14 @@ void stepperOutputStep (axes_signals_t step_out, axes_signals_t dir_out)
         step_dir_sr_t sd_sr_inject;
 #else
         pio_steps_t steps = pio_steps;
+  #if STEP_PORT == GPIO_PIO_1
+        // One PIO state machine per step pin (the SKR Pico): "set" is that one pin, and it has to be 1 for a pulse,
+        // as in stepperSetStepOutputs(). With 0 here an injected step was a pulse of nothing: arm_table.c's M104
+        // counted the table round while the driver never saw a step (its TSTEP stayed at standstill).
+        steps.set = 1;
+  #else
         steps.set = 0;
+  #endif
 #endif
         do {
             if(axes.bits & (1 << (N_AXIS - 1))) {
