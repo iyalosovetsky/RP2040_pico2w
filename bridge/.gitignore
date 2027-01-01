@@ -1,0 +1,13 @@
+build/
+build-*/
+*.o
+*.elf
+*.uf2
+*.bin
+*.hex
+*.dis
+*.map
+
+# MemPalace per-project files (issue #185)
+mempalace.yaml
+entities.json
