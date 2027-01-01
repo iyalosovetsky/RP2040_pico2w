@@ -34,7 +34,7 @@ typedef struct {
 
     char resp_buf[RESP_BUF_SIZE]; // scratch JSON/body buffer, owned by this connection
     const char *resp_body;        // points into resp_buf, or into static flash data
-    char resp_head[192];
+    char resp_head[384];
     size_t head_len, body_len, sent_len;
     bool response_ready;
 } http_conn_t;
@@ -96,13 +96,15 @@ static void send_more(http_conn_t *c) {
 }
 
 static void begin_response(http_conn_t *c, int status, const char *status_text,
-                            const char *content_type, const char *body, size_t body_len) {
+                            const char *content_type, const char *extra_headers,
+                            const char *body, size_t body_len) {
     c->resp_body = body;
     c->body_len = body_len;
-    c->head_len = snprintf(c->resp_head, sizeof(c->resp_head),
-        "HTTP/1.0 %d %s\r\nContent-Type: %s\r\nContent-Length: %u\r\n"
+    int n = snprintf(c->resp_head, sizeof(c->resp_head),
+        "HTTP/1.0 %d %s\r\nContent-Type: %s\r\nContent-Length: %u\r\n%s"
         "Connection: close\r\nAccess-Control-Allow-Origin: *\r\n\r\n",
-        status, status_text, content_type, (unsigned) body_len);
+        status, status_text, content_type, (unsigned) body_len, extra_headers ? extra_headers : "");
+    c->head_len = n < 0 ? 0 : (size_t) n < sizeof(c->resp_head) ? (size_t) n : sizeof(c->resp_head) - 1;
     c->response_ready = true;
     c->sent_len = 0;
     send_more(c);
@@ -124,15 +126,21 @@ static void build_and_send(http_conn_t *c) {
         path[i - pstart] = c->req[i];
         i++;
     }
+    const char *query = "";
     char *qmark = strchr(path, '?');
-    if (qmark) *qmark = '\0';
+    if (qmark) {
+        *qmark = '\0';
+        query = qmark + 1;
+    }
 
     const char *body = c->req + c->header_end;
     size_t body_len = c->content_length > 0 ? (size_t) c->content_length : 0;
 
     http_response_t resp = {0};
-    api_dispatch(method, path, body, body_len, c->resp_buf, sizeof(c->resp_buf), &resp);
-    begin_response(c, resp.status, resp.status_text, resp.content_type, resp.body, resp.body_len);
+    api_dispatch(method, path, query, c->req, c->header_end, body, body_len,
+                 c->resp_buf, sizeof(c->resp_buf), &resp);
+    begin_response(c, resp.status, resp.status_text, resp.content_type, resp.extra_headers,
+                   resp.body, resp.body_len);
 }
 
 static err_t on_sent(void *arg, struct tcp_pcb *pcb, u16_t len) {
@@ -185,7 +193,7 @@ static err_t on_recv(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err) 
     }
 
     if (!c->response_ready && c->oversized) {
-        begin_response(c, 413, "Payload Too Large", "text/plain", "request too large", 17);
+        begin_response(c, 413, "Payload Too Large", "text/plain", NULL, "request too large", 17);
         return ERR_OK;
     }
 

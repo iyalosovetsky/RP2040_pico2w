@@ -8,7 +8,11 @@
 
 #include "http_server.h"
 
-void api_dispatch(const char *method, const char *path, const char *body, size_t body_len,
+// `query` is what followed '?' in the request line ("" if nothing did); `req_headers` is the
+// request from its first byte up to the blank line, not NUL-terminated at req_headers_len.
+void api_dispatch(const char *method, const char *path, const char *query,
+                   const char *req_headers, size_t req_headers_len,
+                   const char *body, size_t body_len,
                    char *out_buf, size_t out_cap, http_response_t *resp);
 
 #endif

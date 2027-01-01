@@ -11,6 +11,7 @@ typedef struct {
     int status;              // e.g. 200, 404
     const char *status_text; // e.g. "OK"
     const char *content_type;
+    const char *extra_headers; // whole "Name: value\r\n" lines, or NULL; must stay valid like body
     const char *body;        // must stay valid until the response is fully sent
     size_t body_len;
 } http_response_t;

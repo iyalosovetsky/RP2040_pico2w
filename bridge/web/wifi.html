@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WiFi моста</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; font: 16px/1.45 system-ui, sans-serif; }
+  main { max-width: 26rem; margin: 0 auto; padding: 1.25rem; }
+  h1 { font-size: 1.25rem; margin: 0 0 .5rem; }
+  p { margin: .5rem 0; }
+  label { display: block; margin: .9rem 0 .25rem; font-weight: 600; }
+  input { width: 100%; box-sizing: border-box; font: inherit; padding: .5rem .6rem; }
+  button { margin-top: 1.1rem; font: inherit; padding: .55rem 1.1rem; }
+  .note { font-size: .875rem; opacity: .75; }
+  #msg { margin-top: 1rem; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>WiFi моста</h1>
+  <p id="now">Зараз: …</p>
+  <form id="f" autocomplete="off">
+    <label for="ssid">Назва мережі</label>
+    <input id="ssid" name="ssid" required maxlength="32" autocapitalize="off" spellcheck="false">
+    <label for="pass">Пароль</label>
+    <input id="pass" name="pass" type="password" maxlength="64">
+    <button type="submit">Зберегти й під'єднатися</button>
+  </form>
+  <p id="msg" role="status"></p>
+  <p class="note">Міст запам'ятає мережу й перезапуститься. Якщо під'єднатися не вдасться, за 15 секунд він знову
+    підніме власну точку доступу, а ця сторінка буде на http://192.168.4.1/wifi.</p>
+  <p><a href="/">До консолі руки</a></p>
+</main>
+<script>
+  const el = id => document.getElementById(id);
+  fetch('/api/wifi').then(r => r.json()).then(w => {
+    el('now').textContent = w.mode === 'ap'
+      ? `Зараз: власна точка доступу «${w.ap_ssid}», домашню мережу не задано або вона недосяжна.`
+      : 'Зараз: під\'єднано до домашньої мережі.';
+  }).catch(() => { el('now').textContent = 'Зараз: міст не відповідає.'; });
+  el('f').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    el('msg').textContent = 'Зберігаю…';
+    try {
+      const r = await fetch('/api/wifi', { method: 'POST', body: el('ssid').value + '\n' + el('pass').value });
+      el('msg').textContent = r.ok
+        ? 'Збережено. Міст перезапускається: під\'єднайтеся до тієї ж мережі й відкрийте його нову адресу.'
+        : 'Не збережено: потрібна назва мережі.';
+    } catch (e) {
+      el('msg').textContent = 'Міст не відповів. Спробуйте ще раз.';
+    }
+  });
+</script>
+</body>
+</html>

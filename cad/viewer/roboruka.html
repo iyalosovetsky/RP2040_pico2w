@@ -385,8 +385,16 @@ button.no { border-color: var(--bad); color: var(--bad); }
     if (!GEO[name]) {
       const p = CAD.parts[name];
       let gm = new THREE.BufferGeometry();
-      gm.setAttribute('position', new THREE.BufferAttribute(decode(p.p, Float32Array), 3));
-      gm.setIndex(new THREE.BufferAttribute(decode(p.i, Uint32Array), 1));
+      if (p.q) {          // the tight form the bridge keeps in its flash (bridge/tools/pack_parts.py): whole steps of p.q mm, as differences
+        const sums = (d, k, T) => { const a = new T(d.length); for (let i = 0; i < d.length; i++) a[i] = d[i] + (i >= k ? a[i - k] : 0); return a; };
+        const q = sums(decode(p.p, p.pw === 4 ? Int32Array : Int16Array), 3, Int32Array), pos = new Float32Array(q.length);
+        for (let i = 0; i < q.length; i++) pos[i] = q[i] * p.q;
+        gm.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        gm.setIndex(new THREE.BufferAttribute(sums(decode(p.i, p.iw === 4 ? Int32Array : Int16Array), 1, Uint32Array), 1));
+      } else {
+        gm.setAttribute('position', new THREE.BufferAttribute(decode(p.p, Float32Array), 3));
+        gm.setIndex(new THREE.BufferAttribute(decode(p.i, Uint32Array), 1));
+      }
       gm = gm.toNonIndexed(); gm.computeVertexNormals();
       GEO[name] = gm;
     }

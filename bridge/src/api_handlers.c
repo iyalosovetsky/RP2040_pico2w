@@ -1,13 +1,14 @@
 #include "api_handlers.h"
 
 #include <ctype.h>
+#include <stdbool.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
-#include "generated/web_page.h"
 #include "grbl_link.h"
 #include "shared_state.h"
+#include "web_files.h"
 #include "wifi_config.h"
 
 // Only the newest few console lines go into every /api/status poll — keep the response
@@ -254,17 +255,57 @@ static void not_found(char *out, size_t cap, http_response_t *resp) {
     resp->body_len = snprintf(out, cap, "{\"error\":\"not found\"}");
 }
 
-void api_dispatch(const char *method, const char *path, const char *body, size_t body_len,
+// True if the request carries "If-None-Match" with this ETag in it: the browser already
+// has the file as it is in this firmware.
+static bool has_etag(const char *headers, size_t len, const char *etag) {
+    static const char name[] = "\nif-none-match:";
+    size_t nlen = sizeof(name) - 1, elen = strlen(etag);
+    for (size_t i = 0; i + nlen <= len; i++) {
+        size_t j = 0;
+        while (j < nlen && tolower((unsigned char) headers[i + j]) == name[j]) j++;
+        if (j < nlen) continue;
+        for (size_t k = i + nlen; k + elen <= len && headers[k] != '\r' && headers[k] != '\n'; k++) {
+            if (memcmp(headers + k, etag, elen) == 0) return true;
+        }
+        return false;
+    }
+    return false;
+}
+
+// A page or a script out of flash (web_files.c). It lies there gzipped and goes out as it
+// is; a browser that shows it has the same one gets a 304 and no body.
+static bool serve_file(const char *path, const char *headers, size_t headers_len,
+                        http_response_t *resp) {
+    for (unsigned int i = 0; i < web_files_count; i++) {
+        const web_file_t *f = &web_files[i];
+        if (strcmp(path, f->path) != 0) continue;
+        resp->content_type = f->content_type;
+        resp->extra_headers = f->headers;
+        if (has_etag(headers, headers_len, f->etag)) {
+            resp->status = 304;
+            resp->status_text = "Not Modified";
+            resp->body = "";
+            resp->body_len = 0;
+        } else {
+            resp->status = 200;
+            resp->status_text = "OK";
+            resp->body = (const char *) f->data;
+            resp->body_len = f->len;
+        }
+        return true;
+    }
+    return false;
+}
+
+void api_dispatch(const char *method, const char *path, const char *query,
+                   const char *req_headers, size_t req_headers_len,
+                   const char *body, size_t body_len,
                    char *out_buf, size_t out_cap, http_response_t *resp) {
     bool is_get = strcmp(method, "GET") == 0;
     bool is_post = strcmp(method, "POST") == 0;
+    (void) query;
 
-    if (is_get && strcmp(path, "/") == 0) {
-        resp->status = 200;
-        resp->status_text = "OK";
-        resp->content_type = "text/html; charset=utf-8";
-        resp->body = (const char *) index_html;
-        resp->body_len = index_html_len;
+    if (is_get && serve_file(path, req_headers, req_headers_len, resp)) {
         return;
     }
     if (is_get && strcmp(path, "/api/status") == 0) {

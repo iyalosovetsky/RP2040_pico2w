@@ -25,24 +25,40 @@ pico_sdk_init()
 set(WIFI_SSID "" CACHE STRING "Default WiFi SSID baked into the firmware (flash-saved credentials always take priority)")
 set(WIFI_PASSWORD "" CACHE STRING "Default WiFi password baked into the firmware (see WIFI_SSID)")
 
-# Embed web/index.html into a C header at build time.
-set(WEB_PAGE_HEADER ${CMAKE_CURRENT_BINARY_DIR}/generated/web_page.h)
+# The pages, packed into the firmware (tools/gen_web_files.py): the arm's console with its
+# 3D model (../cad/viewer, the model repacked tighter by tools/pack_parts.py so that all of
+# it fits a 2 MB Pico W too), a WiFi setup form, and the scanner rig's old page at /rig.
+set(GEN ${CMAKE_CURRENT_BINARY_DIR}/generated)
+set(ARM_VIEWER ${CMAKE_CURRENT_SOURCE_DIR}/../cad/viewer)
 add_custom_command(
-    OUTPUT ${WEB_PAGE_HEADER}
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/generated
-    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_web_header.py
-            ${CMAKE_CURRENT_SOURCE_DIR}/web/index.html ${WEB_PAGE_HEADER} index_html
-    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/web/index.html ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_web_header.py
-    COMMENT "Embedding web/index.html"
+    OUTPUT ${GEN}/parts.js
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${GEN}
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tools/pack_parts.py ${ARM_VIEWER}/parts.js ${GEN}/parts.js
+    DEPENDS ${ARM_VIEWER}/parts.js ${CMAKE_CURRENT_SOURCE_DIR}/tools/pack_parts.py
+    COMMENT "Packing the arm's 3D model"
 )
-add_custom_target(web_page_header DEPENDS ${WEB_PAGE_HEADER})
+add_custom_command(
+    OUTPUT ${GEN}/web_files.S ${GEN}/web_files.c
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_web_files.py ${GEN}
+            /,/index.html=${ARM_VIEWER}/roboruka.html
+            /parts.js=${GEN}/parts.js
+            /vendor/three.min.js=${ARM_VIEWER}/vendor/three.min.js
+            /vendor/OrbitControls.js=${ARM_VIEWER}/vendor/OrbitControls.js
+            /wifi=${CMAKE_CURRENT_SOURCE_DIR}/web/wifi.html
+            /rig=${CMAKE_CURRENT_SOURCE_DIR}/web/rig.html
+    DEPENDS ${ARM_VIEWER}/roboruka.html ${GEN}/parts.js
+            ${ARM_VIEWER}/vendor/three.min.js ${ARM_VIEWER}/vendor/OrbitControls.js
+            ${CMAKE_CURRENT_SOURCE_DIR}/web/wifi.html ${CMAKE_CURRENT_SOURCE_DIR}/web/rig.html
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_web_files.py
+    COMMENT "Packing the pages into the firmware"
+)
 
 # Build metadata (timestamp, git-derived build number/hash/dirty flag) for the startup
 # banner — regenerated on every build (not just every cmake configure), via a target
 # with no real OUTPUT so it's always considered out of date.
-set(BUILD_INFO_HEADER ${CMAKE_CURRENT_BINARY_DIR}/generated/build_info.h)
+set(BUILD_INFO_HEADER ${GEN}/build_info.h)
 add_custom_target(build_info_header ALL
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/generated
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${GEN}
     COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_build_info.py ${BUILD_INFO_HEADER}
     BYPRODUCTS ${BUILD_INFO_HEADER}
     COMMENT "Generating build_info.h"
@@ -59,14 +75,16 @@ add_executable(bridge
     src/wifi_config.c
     third_party/dhcpserver.c
     third_party/dnsserver.c
+    ${GEN}/web_files.S
+    ${GEN}/web_files.c
 )
-add_dependencies(bridge web_page_header build_info_header)
+add_dependencies(bridge build_info_header)
 
 target_include_directories(bridge PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}          # tusb_config.h, lwipopts.h
     ${CMAKE_CURRENT_LIST_DIR}/src
     ${CMAKE_CURRENT_LIST_DIR}/third_party
-    ${CMAKE_CURRENT_BINARY_DIR}        # generated/web_page.h
+    ${CMAKE_CURRENT_BINARY_DIR}        # generated/build_info.h
 )
 
 target_compile_definitions(bridge PRIVATE
