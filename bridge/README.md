@@ -192,6 +192,10 @@ Two ways to give the bridge WiFi credentials, and they compose:
 `WIFI_PASSWORD` as environment variables instead if that matters to you — `build.sh`
 picks them up automatically.
 
+The bridge gives the DHCP server the host name **`roboarm`** (`HOST_NAME` in
+`CMakeLists.txt`, `-DHOST_NAME=...` to change it), so on a network whose router registers
+its DHCP clients in DNS the console is at `http://roboarm.lan/` whatever address it got.
+
 ## Jog dials (the rig's page, `/rig`)
 
 The rig page's jog card lets you nudge all four moving parts with the mouse wheel

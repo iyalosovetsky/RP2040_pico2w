@@ -87,9 +87,14 @@ target_include_directories(bridge PRIVATE
     ${CMAKE_CURRENT_BINARY_DIR}        # generated/build_info.h
 )
 
+# The name the bridge gives the DHCP server: a router that registers its clients in DNS
+# then answers for http://roboarm.lan/ (the SDK's own default is "PicoW").
+set(HOST_NAME "roboarm" CACHE STRING "Network host name of the bridge")
+
 target_compile_definitions(bridge PRIVATE
     WIFI_SSID_DEFAULT=\"${WIFI_SSID}\"
     WIFI_PASSWORD_DEFAULT=\"${WIFI_PASSWORD}\"
+    CYW43_HOST_NAME=\"${HOST_NAME}\"
 )
 
 # The native USB port is used in host role (talking to grblHAL) — free it from stdio and
