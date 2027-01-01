@@ -175,6 +175,7 @@ button.no { border-color: var(--bad); color: var(--bad); }
         <button type="submit" title="Надіслати рядок платі (Enter). Стрілки ↑ ↓ — попередні команди">Надіслати</button>
       </form>
       <p class="small" id="lvhint">Плата на зв'язку. Виставте повзунками позу справжньої руки і натисніть «Прив'язати позу».</p>
+      <p class="small" id="lvwifi" hidden><a id="lvwifia" href="/wifi">WiFi моста</a>: <span id="lvwifim"></span></p>
     </section>
     <section class="sec" aria-labelledby="h-mot">
       <h2 id="h-mot">Двигуни</h2>
@@ -628,7 +629,7 @@ button.no { border-color: var(--bad); color: var(--bad); }
   const ids = ['j1', 'j2', 'j3', 'j4', 'jg'];
   const el = id => document.getElementById(id);
   const st = { j1: 20, j2: 78, j3: -30, j4: 0, jg: 70 };
-  const live = { off: null, ctl: false, mpos: null, drag: null, moving: 0, f: 10, seen: false, servo: null, grip: null, axisA: null };
+  const live = { off: null, ctl: false, mpos: null, drag: null, moving: 0, f: 10, seen: false, servo: null, grip: null, axisA: null, seq: 0, lines: [], cmd: null };
   const grip = { tg: null, hold: false, target: null, at: 0 };   // the gripper's target, % of opening, while one is set
   // The turntable: an option on the A driver (E0) in J4's place. The firmware has no table mode: A is an ordinary
   // rotary axis that nothing homes, so nothing limits it, and a table is only other numbers for it. What differs
@@ -1219,7 +1220,7 @@ button.no { border-color: var(--bad); color: var(--bad); }
   new ResizeObserver(resize).observe(view); resize();
   renderer.autoClear = false;   // the scene background still clears the first pass (three.js forces it for a colour background)
 
-  // ---- live: the real arm through the bridge's REST API (tools/arm_bridge.py on a PC, or the Pico W bridge).
+  // ---- live: the real arm through the bridge's REST API (tools/arm_bridge.py on a PC, or bridge/ on a Pico W).
   // GET /api/status ~10 times a second; once the pose is tied to the board's positions the model follows the
   // arm, and with "Керувати" on, dragging a joint's slider jogs that joint (always relative to where the drag
   // began, so a wrong tie can make the picture wrong but never the move bigger than the drag).
@@ -1329,7 +1330,31 @@ button.no { border-color: var(--bad); color: var(--bad); }
     ['X', 'Y', 'Z'].forEach(a => el('lv' + a).classList.toggle('on', !!d.pins && d.pins.includes(a)));
     el('lvpos').textContent = live.mpos ? live.mpos.map(v => v.toFixed(1)).join('  ') : '—';
     el('lvsg').textContent = d.sg ? d.sg.slice(0, 4).map(v => v ?? '–').join('  ') : '—';
-    const con = d.console || [];
+    let con = d.console || [];
+    if (d.console_filtered_seq) {
+      // the bridge on a Pico (bridge/): it sends only the replies after ?since=, the page keeps the rest. Its log is
+      // raw - "> line" when a line goes out, then what the board says - and is put here the way the PC bridge shows it
+      if (d.console_seq < live.seq) { live.seq = 0; live.lines = []; live.cmd = null; }      // it restarted: its numbers start over
+      else {
+        for (const l of d.console_filtered) {
+          if (l[0] === '<') continue;                                  // a report it lets through after every command
+          if (/^> (!|~|\^X) \(/.test(l)) live.lines.push(l.slice(2));
+          else if (l.startsWith('> ')) live.cmd = l.slice(2);
+          else if (l === 'ok' || l.startsWith('error:')) {
+            if (live.cmd != null) live.lines.push(`${live.cmd}  ->  ${l}`);      // an answer to its own questions is not shown
+            live.cmd = null;
+          } else live.lines.push(l);
+        }
+        live.lines = live.lines.slice(-300);
+        if (d.console_filtered_seq.length) live.seq = d.console_filtered_seq[d.console_filtered_seq.length - 1];
+      }
+      con = live.lines;
+    }
+    el('lvwifi').hidden = !d.wifi_mode;
+    if (d.wifi_mode) {
+      el('lvwifia').href = API + '/wifi';
+      el('lvwifim').textContent = d.wifi_mode === 'ap' ? `власна точка доступу «${d.ap_ssid}»` : 'домашня мережа';
+    }
     el('lvservo').textContent = d.servo == null ? '—' : d.servo.toFixed(1) + '°';
     live.servo = d.connected && d.servo != null ? d.servo : null; live.grip = d.grip || null; gripFollow();
     const ak = aKind(), was = !!live.tblBoard, fw = !!live.table;
@@ -1462,7 +1487,7 @@ button.no { border-color: var(--bad); color: var(--bad); }
   async function livePoll() {
     let wait = 100;
     try {
-      const r = await fetch(API + '/api/status', { cache: 'no-store' });
+      const r = await fetch(API + '/api/status?since=' + live.seq, { cache: 'no-store' });
       if (!r.ok) { if (!live.seen) return; throw new Error(r.status); }      // a plain web host: no bridge here
       live.seen = true; liveStatus(await r.json());
     } catch (e) {

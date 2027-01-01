@@ -46,10 +46,10 @@ becomes the arm's control panel:
 python3 tools/arm_bridge.py            # USB serial to the SKR Pico; http://localhost:8765/
 ```
 
-`tools/arm_bridge.py` is a stand-in on a PC for the Pico 2 W bridge
-([pico2w-grbl-bridge](https://github.com/iyalosovetsky/pico2w-grbl-bridge), a USB host on the
-SKR Pico's port): the same REST API (`/api/status`, `/api/gcode`, `/api/hold`, `/api/resume`,
-`/api/reset`) plus `/api/jog` and `/api/jogcancel`, which the bridge still has to learn. Add
+`tools/arm_bridge.py` is the bridge on a PC; the same page and the same REST API
+(`/api/status`, `/api/gcode`, `/api/jog`, `/api/jogcancel`, `/api/hold`, `/api/resume`,
+`/api/reset`) are also in the firmware of a Pico W that plugs into the SKR Pico's USB port
+and puts the console on WiFi ([../../bridge/](../../bridge/)). Add
 `?bridge=http://host:port` to use an API on another host. Only one program can hold the
 serial port, so close picocom first; the server listens on this PC only (`--bind` to change).
 

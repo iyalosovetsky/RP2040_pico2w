@@ -1,17 +1,25 @@
-# pico2w-grbl-bridge
+# bridge: the arm's console over WiFi
 
-WiFi/REST bridge for the [scanner turntable rig](https://github.com/iyalosovetsky/rotary-pico)
-running a [custom grblHAL](https://github.com/iyalosovetsky/RP2040_pico2w) on a BTT SKR Pico.
+Firmware for a **Raspberry Pi Pico W or Pico 2 W** that sits next to the BTT SKR Pico and
+puts the arm's web console ([../cad/viewer/roboruka.html](../cad/viewer/roboruka.html), with
+its 3D model) on the network. It started as the WiFi bridge of the
+[scanner turntable rig](https://github.com/iyalosovetsky/rotary-pico)
+([pico2w-grbl-bridge](https://github.com/iyalosovetsky/pico2w-grbl-bridge) v0.5) and was
+moved here when the rig's functions moved onto the arm; the rig's own page is still served
+at `/rig`.
 
-The SKR Pico has no WiFi and its grblHAL console is only reachable over USB CDC. This
-firmware runs on a separate **Raspberry Pi Pico W or Pico 2 W** (RP2040 or RP2350 — same
-source tree, see Building), which:
+The SKR Pico has no WiFi and its grblHAL console is only reachable over USB CDC. The Pico W:
 
 1. Acts as a **USB host**, via a plain USB-A OTG adapter on its own built-in micro-USB
    port, and plugs into the SKR Pico's USB port, talking to grblHAL's console as a
    CDC-ACM client (send G-code lines, get `ok`/`error`/status back).
-2. Serves a **web page** and a small **REST API** over WiFi to send G-code and see the
-   machine's current state (status, MPos/WPos, feed/speed, a live console log).
+2. Serves the **pages** and a small **REST API** over WiFi - the same API as
+   [../tools/arm_bridge.py](../tools/arm_bridge.py) on a PC, so the page is one and the same.
+
+It is powered from the SKR Pico: +5V and GND of the **SERVOS** header to VSYS and GND of
+the Pico (two wires; the header's IO29 stays free - the arm build has no E-stop input).
+Only one thing can be on the SKR Pico's USB port: for flashing grblHAL, or for
+`tools/arm_bridge.py`, the cable goes to the PC instead.
 
 Since the board's native USB port is occupied by the host role, `printf` debug output
 goes out **UART0** instead (GPIO0=TX, GPIO1=RX, 115200 8N1) — see Wiring.
@@ -23,9 +31,10 @@ Confirmed working end-to-end on real hardware (SKR Pico + Pico W) as of 2026-09-
 - **Core 1** owns the USB-host link exclusively (`src/usb_host_cdc.c`, `src/grbl_link.c`):
   pumps TinyUSB's host stack on the native USB controller, sends queued G-code lines one
   at a time with the normal `ok`/`error:` handshake, sends real-time bytes
-  (`?`/`!`/`~`/soft-reset) out of band, and polls `?` every 500 ms to keep the machine
-  state fresh (`STATUS_POLL_INTERVAL_MS` — this rig doesn't need finer-grained polling
-  than that).
+  (`?`/`!`/`~`/soft-reset/jog cancel) out of band, and polls `?` every 100 ms
+  (`STATUS_POLL_INTERVAL_MS`): the arm's page moves its 3D model by these reports. After
+  every (re)connect it also asks the board, by itself, for `$G` and the settings the page
+  shows (`$455`/`$456`, `$103`/`$113`/`$123`/`$143`).
 - **Core 0** owns WiFi and the HTTP server: `src/wifi_config.c`, `src/http_server.c`,
   `src/api_handlers.c` — a minimal non-blocking HTTP/1.0 server on lwIP's raw TCP API, no
   RTOS, no sockets layer.
@@ -183,9 +192,9 @@ Two ways to give the bridge WiFi credentials, and they compose:
 `WIFI_PASSWORD` as environment variables instead if that matters to you — `build.sh`
 picks them up automatically.
 
-## Jog dials
+## Jog dials (the rig's page, `/rig`)
 
-The web page's jog card lets you nudge all four moving parts with the mouse wheel
+The rig page's jog card lets you nudge all four moving parts with the mouse wheel
 instead of typing G-code — hover a widget and scroll (a hover tooltip on the card
 itself repeats this). The card is laid out like the rig itself: a wide **Y** bar across
 the top, a tall **Z** bar down the right edge, and underneath the Y bar the tilt servo's
@@ -259,20 +268,58 @@ maps its hardware range onto clock-face positions per this rig's actual travel (
 scanner horizontal = "9:30", 235° = scanner down = "5:00"), swept through the bottom of
 the dial rather than the top.
 
+## Pages
+
+All of them are packed into the firmware at build time (`tools/gen_web_files.py`): each
+lies in flash gzipped and is sent as it is with `Content-Encoding: gzip`, and carries an
+`ETag`, so a browser that already has a file gets `304` and no body.
+
+| Path | What |
+|---|---|
+| `/` | The arm's console, `../cad/viewer/roboruka.html`, with `/parts.js` and `/vendor/*.js` |
+| `/wifi` | A form for the WiFi network (`web/wifi.html`); the console links to it |
+| `/rig` | The scanner rig's page (`web/rig.html`, described under Jog dials below) - for a rig that still runs the CNC build |
+
+The 3D model is the big part. `../cad/viewer/parts.js` is 5.7 MB of text, 1.8 MB gzipped,
+and with the firmware that does not fit the 2 MB of a Pico W. `tools/pack_parts.py`
+repacks it at build time - points as whole hundredths of a millimetre, points and indices
+as differences from the one before - which gzip gets down to 0.8 MB; the picture is the
+same (the page shades every triangle flat). The whole firmware is 1.4 MB. The page reads
+both forms of the model.
+
 ## REST API
 
 All bodies are plain text (no JSON payloads to build by hand), responses are JSON.
 
 | Method | Path | Body | Notes |
 |---|---|---|---|
-| GET | `/` | — | The web UI |
-| GET | `/api/status` | — | `{connected, status, naxes, mpos[], has_wpos, wpos[], feed, speed, alarm, table, table_abs, servo, wcs, wifi_mode, ap_ssid, last_status_ms, console[], console_filtered[], console_filtered_seq[]}` |
-| POST | `/api/gcode` | one command per line | Queued and sent to grblHAL one line at a time; `{total, queued, rejected}` |
+| GET | `/api/status` | — | see below |
+| POST | `/api/gcode` | one command per line | Queued and sent to grblHAL one line at a time; `{total, queued, rejected}`. A line in square brackets (`[M104 P0]`) goes out ahead of the queue: the board takes those at once and in any state |
+| POST | `/api/jog` | one `$J=...` line | The jog that runs is cancelled (`0x85`) and this one sent 40 ms later, ahead of the queue; a newer one replaces one still waiting |
+| POST | `/api/jogcancel` | — | Real-time jog cancel (`0x85`) |
 | POST | `/api/hold` | — | Real-time feed hold (`!`) |
 | POST | `/api/resume` | — | Real-time cycle resume (`~`) |
-| POST | `/api/reset` | — | Real-time soft reset (`Ctrl-X`) |
+| POST | `/api/reset` | — | Real-time soft reset (`Ctrl-X`); also empties the queue |
 | GET | `/api/wifi` | — | `{mode, ap_ssid}` |
 | POST | `/api/wifi` | `ssid\npassword` | Saves credentials, reboots into STA mode |
+
+`/api/status` answers `{connected, status, naxes, mpos[], has_wpos, wpos[], feed, speed,
+alarm, table, table_abs, servo, wcs, pins, sg, grip, axis_a, queue, console_seq,
+wifi_mode, ap_ssid, last_status_ms, console[], console_filtered[], console_filtered_seq[]}`:
+
+- `pins` is the report's `Pn:` (limit inputs `XYZA`, probe `P`), `sg` the arm build's
+  `|SG:` per joint (`null` where there is no reading).
+- `table`: with the arm build (`|TBL:<angle>,<rpm>`) an object `{angle, rpm}`, with the
+  rig's CNC build (`|TBL:<angle>`) a plain number - each page gets the form it knows.
+- `grip` is `{open, close}` from `$455`/`$456`, `axis_a` is `{steps, rate, accel,
+  current}` from `$103`/`$113`/`$123`/`$143`; both follow what is written through the
+  bridge, `null` if the board has none of them.
+- `queue`: lines waiting plus the one whose answer has not come.
+- `?since=<n>` (the arm's page): `console_filtered` holds only the lines after sequence
+  number `n`, oldest first, at most 30 per answer, and `console` is left out - an idle
+  answer is about 500 bytes, ten times a second. `console_seq` is the newest number; one
+  smaller than the page's own means the bridge restarted. The bridge keeps the last 192
+  lines, so a whole `$$` is collected over a few polls.
 
 Example:
 
@@ -313,8 +360,27 @@ red banner shows — it's cleared by the *next user command* (any `/api/gcode`, 
 `/api/resume`, or `/api/reset` call), not automatically when grblHAL's status moves on, so
 a notice doesn't disappear before you've actually seen it.
 
+## Trying it on a PC
+
+`host/` builds the bridge's own logic - `grbl_link.c`, `shared_state.c`, `api_handlers.c`
+and the packed pages - as a program for this PC, with a serial port in place of the USB
+host and plain sockets in place of lwIP. A change to the API or to a page can be tried in
+a browser without flashing anything:
+
+```bash
+host/build.sh
+python3 host/fake_board.py &              # prints a port, e.g. /dev/pts/7: joints that move in memory
+host/build/bridge_host /dev/pts/7 8768    # or the real board's port; then http://127.0.0.1:8768/
+```
+
+It does not cover WiFi, lwIP or the USB host (`http_server.c`, `usb_host_cdc.c`,
+`wifi_config.c`, `main.c`).
+
 ## Status
 
-Working end-to-end on real hardware (Pico W + SKR Pico running grblHAL): USB host link,
-WiFi, REST API, and the web UI all confirmed as of 2026-09-15. Builds cleanly for both
-`pico2_w` (RP2350) and `pico_w` (RP2040) targets.
+v0.5 (USB host link, WiFi, REST API, the rig's page) worked end-to-end on real hardware
+(Pico W + SKR Pico) as of 2026-09-15. v0.6 (2027-01-01: the arm's console and model in the
+firmware, `/api/jog`, `/api/jogcancel`, the status fields above, 100 ms polling) builds for
+`pico_w` and `pico2_w` and was tried on a PC only (`host/`, against the simulated board and,
+reading only, against the real one) - **not yet flashed to a Pico**: how long the 1 MB of
+pages takes to load over its WiFi, and ten polls a second on lwIP, are still to be seen.

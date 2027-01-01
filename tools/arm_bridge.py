@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-arm_bridge.py - the arm's web UI from this PC: a stand-in for the Pico W bridge.
+arm_bridge.py - the arm's web UI from this PC: what the Pico W bridge (bridge/) does over WiFi, over a USB cable.
 
 Talks to grblHAL on the SKR Pico over its USB serial port and serves
   - cad/viewer/ (the 3D viewer, which switches to its live mode when it finds this API), and
-  - the same small REST API as pico2w-grbl-bridge, so the page runs unchanged on the real bridge later:
+  - the same small REST API as bridge/ (a change to it belongs in both), so the page is one and the same:
       GET  /api/status     machine state as JSON (a superset of the bridge's: adds pins, sg, queue)
       POST /api/gcode      body: G-code / $-commands, one per line; queued, sent with the ok handshake
       POST /api/jog        body: one $J=... line; the jog that is running is cancelled first
