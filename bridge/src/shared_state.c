@@ -52,6 +52,7 @@ void shared_state_init(void) {
     mutex_init(&led_mutex);
     memset(&state, 0, sizeof(state));
     strcpy(state.status, "Unknown");
+    state.homed = -1; // nothing heard from a board yet
 }
 
 void shared_state_get(machine_state_t *out) {
@@ -78,6 +79,7 @@ void shared_state_set_connected(bool connected) {
     state.connected = connected;
     if (!connected) {
         strcpy(state.status, "Disconnected");
+        state.homed = -1; // no board: nobody to say
     }
     mutex_exit(&state_mutex);
 }

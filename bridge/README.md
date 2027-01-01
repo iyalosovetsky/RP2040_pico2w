@@ -404,4 +404,8 @@ with the arm until a homing was done with the page open and watching - the tie w
 page's own memory of having seen `Home` turn into `Idle`, per browser. Now the board's word
 is passed on, a page opened at any time on any device ties itself to a homed arm, and a tie
 made by hand is dropped when the bridge has restarted (it is fed from the board: the board
-counts from zero again). Tried on a PC against the simulated board; **not flashed yet**.
+counts from zero again). Tried on a PC against the simulated board, then flashed to the
+Pico W: it came up on WiFi as `roboarm` by its own DHCP name and serves the new page. The
+arm's firmware does send the field (`|H:0` in its full report after a restart). **Still to
+be seen on the arm: a homing through it, and a page opened afterwards tying itself.** The
+flashed build says `"homed": false` while no board is connected; the source now says `null`.
