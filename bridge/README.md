@@ -406,6 +406,8 @@ is passed on, a page opened at any time on any device ties itself to a homed arm
 made by hand is dropped when the bridge has restarted (it is fed from the board: the board
 counts from zero again). Tried on a PC against the simulated board, then flashed to the
 Pico W: it came up on WiFi as `roboarm` by its own DHCP name and serves the new page. The
-arm's firmware does send the field (`|H:0` in its full report after a restart). **Still to
-be seen on the arm: a homing through it, and a page opened afterwards tying itself.** The
-flashed build says `"homed": false` while no board is connected; the source now says `null`.
+arm's firmware does send the field (`|H:0` in its full report after a restart). Then on the arm: after
+a `$H` from the page the status said `"homed": true` with machine positions -6, -6, -6, and
+a page opened in another browser, which had seen none of it, tied itself to J1 165.65,
+J2 150.1, J3 34.4. The flashed build says `"homed": false` while no board is connected; the
+source now says `null`.
