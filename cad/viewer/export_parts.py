@@ -22,7 +22,7 @@ import Part
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CAD = os.path.dirname(HERE)
-DOCS = ("pg27", "base", "turret", "upper_arm", "forearm", "tools", "limits", "electronics", "scanner")
+DOCS = ("pg27", "base", "turret", "upper_arm", "forearm", "tools", "limits", "electronics", "scanner", "pico_mount")
 for f in DOCS:
     App.openDocument(os.path.join(CAD, f + ".FCStd"))
 D = {n: App.getDocument(n) for n in DOCS}
@@ -153,7 +153,12 @@ parts = {
     "skr_plate": shp("electronics", "SkrPlate"),
     "skr_pico": shp("electronics", "SkrPico"),
     "servo_wing": shp("electronics", "ServoWing"),
-    "wing_screws": shp("electronics", "WingScrews"),
+    # the lower ear's two; the upper ear's are the Pico W bracket's (pico_mount.py)
+    "wing_screws": Part.makeCompound([s for s in shp("electronics", "WingScrews").Solids if s.BoundBox.ZMax < 40]),
+    "pico_bracket": shp("pico_mount", "PicoBracket"),
+    "pico_screws": shp("pico_mount", "BracketScrews"),
+    "pico_w": shp("pico_mount", "PicoW"),
+    "pico_plugs": shp("pico_mount", "PicoPlugs"),
     "servo_adapter": shp("electronics", "ServoAdapter"),
     "table_socket": shp("electronics", "TableSocket"),
     "power_socket": shp("electronics", "PowerSocket"),

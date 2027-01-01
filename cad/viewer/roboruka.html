@@ -420,7 +420,7 @@ button.no { border-color: var(--bad); color: var(--bad); }
     ua_j2: 'lever', ua_j2_cap: 'lever', ua_j3: 'lever', crank: 'lever', crank_cap: 'lever', forearm: 'lever',
     elbow_plate: 'lever', rod_drive: 'lever', rod_low: 'lever', rod_up: 'lever', wrist_fork: 'lever',
     ua_spacers: 'spacer', elbow_washers: 'spacer',
-    skr_plate: 'elec', servo_wing: 'elec', wing_screws: 'elec', skr_pico: 'elec', servo_adapter: 'elec', table_socket: 'elec', power_socket: 'elec',
+    skr_plate: 'elec', servo_wing: 'elec', wing_screws: 'elec', pico_bracket: 'elec', pico_screws: 'elec', pico_w: 'elec', pico_plugs: 'elec', skr_pico: 'elec', servo_adapter: 'elec', table_socket: 'elec', power_socket: 'elec',
     limit_collar: 'limit', endstop_j1: 'limit', limit_plate: 'limit',
     limit_flag: 'limit', endstops: 'limit',
     lever_j1: 'limit', lever_j2: 'limit', lever_j3: 'limit'
@@ -494,8 +494,12 @@ button.no { border-color: var(--bad); color: var(--bad); }
   SW.J1 = switchParts('J1', root);
 
   root.add(part('skr_plate', M.print2, 'Пластина SKR (друк, пласко): на бобишці хомута основи, 2×M3×12 у гайки; стійки під SKR Pico (M2.5×8), зверху рейка за роз\'ємами моторів зі стяжкою біля кожного; лівий край зрізаний під 45°, за ним два скоси під вушка крила'));
-  root.add(part('servo_wing', M.print, 'Крило (друк, пласко, окрема деталь): стоїть під 45° до пластини SKR і огинає корпус; двома довгими вушками лягає на скоси пластини, 4×M3×10 у гайки в пазах скосів, у стику шпонка — кут тримає момент від штекера GX16. На ньому стійки під плату серви (M2.5×8), отвір під GX16 столика, ложемент гнізда 12 В і вушко під стяжку джгута з башти'));
-  root.add(part('wing_screws', M.gear, '4×M3×10 з циліндричною головкою: крило до пластини SKR, по два в кожному вушку, у гайки M3 в пазах скосів, викрутка ззаду-зліва'));
+  root.add(part('servo_wing', M.print, 'Крило (друк, пласко, окрема деталь): стоїть під 45° до пластини SKR і огинає корпус; двома довгими вушками лягає на скоси пластини, 2×M3×10 (нижнє вушко) і 2×M3×12 (верхнє, разом із кронштейном Pico W) у гайки в пазах скосів, у стику шпонка — кут тримає момент від штекера GX16. На ньому стійки під плату серви (M2.5×8), отвір під GX16 столика, ложемент гнізда 12 В і вушко під стяжку джгута з башти'));
+  root.add(part('wing_screws', M.gear, '2×M3×10 з циліндричною головкою: нижнє вушко крила до пластини SKR, у гайки M3 в пазах скосу, викрутка ззаду-зліва'));
+  root.add(part('pico_bracket', M.turret, 'Кронштейн Pico W (друк, лотком на стіл, без підтримок): лапка на верхньому вушку крила, стійка і лоток уздовж SKR Pico; у лотку два прорізи під штирі Pico W, вікно під Dupont живлення і пази під стяжки. Закриває ззаду штекери моторів: щоб до них дістатись, зняти два гвинти'));
+  root.add(part('pico_screws', M.gear, '2×M3×12 з циліндричною головкою замість двох M3×10: крізь лапку кронштейна і верхнє вушко крила в ті самі гайки в скосі пластини; головки втоплені в лапку'));
+  root.add(part('pico_w', M.rod, 'Raspberry Pi Pico W зі штирями — WiFi-міст (bridge/): лежить на лотку компонентами назовні, штирі в прорізах, стяжка поверх RP2040; USB-кінцем праворуч, якщо дивитись ззаду. Кнопка BOOTSEL і світлодіод доступні'));
+  root.add(part('pico_plugs', M.body, 'Dupont на 2 контакти на штирях 39 (VSYS, +5V) і 38 (GND) — живлення з роз\'єму SERVOS плати SKR Pico, між лотком і платою; штекер micro-USB кабелю до USB-C плати SKR Pico'));
   root.add(part('skr_pico', M.skr, 'BTT SKR Pico V1.0, 85×56, з клемами 13 мм над платою: роз\'єми двигунів угору, кінцевики вниз, USB-C і живлення праворуч, якщо дивитись ззаду'));
   root.add(part('servo_adapter', M.skr, 'Waveshare Bus Servo Adapter (A), 42×33: на крилі ліворуч від SKR Pico, якщо дивитись ззаду; порти серви вгору, клема 12 В униз, перемичка в положенні A'));
   root.add(part('table_socket', M.gear, 'Гніздо GX16, 4 контакти, «мама»: мотор поворотного столика сканера; хвіст іде в роз\'єм E0 плати замість мотора J4'));

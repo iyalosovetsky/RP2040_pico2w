@@ -74,6 +74,8 @@ Fitting:
      through the ears into the nuts, screwdriver from behind and to the left.
   7. Motor plugs in, each lead bent back over its plug onto the rail and tied; the bundle from the turret tied
      to the tab with no more slack than the half turn of J1 needs.
+The WiFi bridge's Pico W hangs on the upper ear (pico_mount.py): its bracket's foot lies on the ear and the two
+screws there are then M3x12, into the same nuts.
 """
 
 import math
