@@ -70,7 +70,10 @@ serial port, so close picocom first; the server listens on this PC only (`--bind
   The move itself is a joint-space jog, so the tool does not travel in a straight line.
 - **Захват** (`M102` / `M103`), **$H** and **$X** go to the board as they are; the last line of
   the board's console shows under them, and the StallGuard readings when the board reports them.
-  After `$H` the pose ties itself: machine zero is then the + trip point of J1..J3.
+  A homed arm ties itself: machine zero is then the + trip point of J1..J3, and the bridge passes on the
+  board's own word that it is homed (`homed` in the status) - so it also holds for a page opened after the
+  homing or on another device. A tie made by hand is dropped when the Pico bridge has restarted (it is fed from
+  the board, which then counts from zero again).
 - The page starts in the pose it was last left in (kept in the browser's localStorage: the sliders as set by
   hand, or the tied arm's pose, refreshed every second). With no homing yet that is where the arm most likely
   still is, so tying again is one click.

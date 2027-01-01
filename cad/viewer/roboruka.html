@@ -629,7 +629,7 @@ button.no { border-color: var(--bad); color: var(--bad); }
   const ids = ['j1', 'j2', 'j3', 'j4', 'jg'];
   const el = id => document.getElementById(id);
   const st = { j1: 20, j2: 78, j3: -30, j4: 0, jg: 70 };
-  const live = { off: null, ctl: false, mpos: null, drag: null, moving: 0, f: 10, seen: false, servo: null, grip: null, axisA: null, seq: 0, lines: [], cmd: null };
+  const live = { off: null, homed: false, ctl: false, mpos: null, drag: null, moving: 0, f: 10, seen: false, servo: null, grip: null, axisA: null, seq: 0, lines: [], cmd: null };
   const grip = { tg: null, hold: false, target: null, at: 0 };   // the gripper's target, % of opening, while one is set
   // The turntable: an option on the A driver (E0) in J4's place. The firmware has no table mode: A is an ordinary
   // rotary axis that nothing homes, so nothing limits it, and a table is only other numbers for it. What differs
@@ -1334,7 +1334,12 @@ button.no { border-color: var(--bad); color: var(--bad); }
     if (d.console_filtered_seq) {
       // the bridge on a Pico (bridge/): it sends only the replies after ?since=, the page keeps the rest. Its log is
       // raw - "> line" when a line goes out, then what the board says - and is put here the way the PC bridge shows it
-      if (d.console_seq < live.seq) { live.seq = 0; live.lines = []; live.cmd = null; }      // it restarted: its numbers start over
+      if (d.console_seq < live.seq) {                // it restarted: its numbers start over
+        live.seq = 0; live.lines = []; live.cmd = null;
+        // It is fed from the board, so the board most likely lost power too and counts from zero again where it
+        // lies now: a tie made before that is wrong. A homed board ties itself below.
+        if (live.off && d.homed !== true) { live.off = null; live.ctl = false; liveClear(); liveUI(); }
+      }
       else {
         for (const l of d.console_filtered) {
           if (l[0] === '<') continue;                                  // a report it lets through after every command
@@ -1372,11 +1377,16 @@ button.no { border-color: var(--bad); color: var(--bad); }
       msg.textContent = txt;
       if (down) msg.scrollTop = msg.scrollHeight;
     }
-    // after the firmware's own homing machine zero is the + trip point of J1..J3: the pose ties itself
-    if (live.mpos && live.was === 'Home' && /^Idle/.test(stt) && !d.alarm) {
+    // After the firmware's own homing machine zero is the + trip point of J1..J3, so a homed board's positions are
+    // real joint angles and the pose ties itself. The board's own word for it is `homed` (its "|H:" field): that
+    // also holds for a page opened after the homing, on another device, or one that did not watch it happen. A
+    // bridge that does not pass the field on leaves the old way - having seen Home turn into Idle.
+    if (live.mpos && (d.homed === true ? !live.homed && !/^Home/.test(stt)
+      : d.homed === undefined && live.was === 'Home' && /^Idle/.test(stt) && !d.alarm)) {
       stopDemo(); liveClear();
-      live.off = { ...TRIP_HI, j4: live.off ? live.off.j4 : st.j4 - (live.mpos[3] ?? 0) }; liveUI();
+      live.off = { ...TRIP_HI, j4: live.off ? live.off.j4 : st.j4 - (live.mpos[3] ?? 0) }; live.homed = true; liveUI();
     }
+    if (d.homed !== true) live.homed = false;
     live.was = stt.split(':')[0];
     if (!live.mpos || !live.off) return;
     LJ.forEach((id, i) => { if (i < live.mpos.length) st[id] = live.mpos[i] + live.off[id]; });
@@ -1396,7 +1406,7 @@ button.no { border-color: var(--bad); color: var(--bad); }
     el('homing').title = live.mpos ? 'Справжній хомінг: шле платі $H' : 'Анімація хомінгу на моделі';
     el('home').title = !live.off ? 'Модель у позу парковки: J1 0°, J2 100°, J3 −20°'
       : live.ctl ? 'Веде справжню руку в позу парковки: J1 0°, J2 100°, J3 −20°' : 'Парковка справжньої руки: спершу ввімкніть «Керувати»';
-    el('lvhint').textContent = !live.off ? 'Плата на зв\'язку. Виставте повзунками позу справжньої руки і натисніть «Прив\'язати позу».'
+    el('lvhint').textContent = !live.off ? 'Плата на зв\'язку. Зробіть «Хомінг» — після нього модель сама стане в позу руки. Без хомінгу: виставте повзунками позу справжньої руки і натисніть «Прив\'язати позу».'
       : live.ctl ? 'Керування ввімкнено: повзунок або кнопки «Кисть» ставлять ціль (напівпрозора рука), рух починається, коли відпустити. «Стоп» скасовує.'
       : 'Модель іде за рукою. «Керувати» дає повзункам і кнопкам «Кисть» рухати руку.';
   }

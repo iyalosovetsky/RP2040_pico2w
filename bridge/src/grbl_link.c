@@ -14,6 +14,10 @@
 // Ten times a second: the arm's page moves its 3D model by these reports, and at the
 // scanner rig's old 500ms the model would go in jerks.
 #define STATUS_POLL_INTERVAL_MS 100
+// Every so many polls the report asked for is the full one (0x87 instead of '?'): it
+// repeats what the board otherwise says only when it changes - the homed state above all,
+// which the bridge has to learn again after its own restart and cannot ask for otherwise.
+#define FULL_REPORT_EVERY 10
 // Generous on purpose: a blocking command (a long dwell) legitimately holds off 'ok'
 // until it's done, and we'd rather wait than desync the queue. Homing answers only when
 // the whole cycle is over, and J1 alone may need a full turn at 10 deg/s.
@@ -27,6 +31,8 @@
 #define NO_DEVICE_REMINDER_MS 10000
 
 static bool waiting_ok;
+static int8_t last_homed = -1;     // "|H:" of the last report that had one; -1: not said yet
+static uint8_t polls_to_full;      // polls left until the next full report
 static absolute_time_t waiting_deadline;
 static absolute_time_t jog_not_before;
 // The line whose ok/error is awaited: a "$<n>=<value>" that comes back ok is a setting
@@ -180,6 +186,8 @@ static void parse_status_report(const char *raw) {
                 have_servo = parse_csv_floats(val, &servo_deg, 1) > 0;
             } else if (strcmp(key, "Pn") == 0) {
                 strncpy(ns.pins, val, sizeof(ns.pins) - 1);
+            } else if (strcmp(key, "H") == 0) {
+                last_homed = val[0] == '1' ? 1 : 0;
             } else if (strcmp(key, "SG") == 0) {
                 char *sg_save = NULL;
                 for (char *t = strtok_r(val, ",", &sg_save); t && ns.n_sg < GRBL_MAX_AXES;
@@ -214,6 +222,8 @@ static void parse_status_report(const char *raw) {
         strncpy(ns.wcs, last_wcs, sizeof(ns.wcs) - 1);
         ns.wcs[sizeof(ns.wcs) - 1] = '\0';
     }
+
+    ns.homed = last_homed;
 
     if (have_wpos) {
         ns.has_wpos = true;
@@ -333,6 +343,8 @@ static void on_line(const char *line) {
     if (strncmp(line, "Grbl", 4) == 0 || strncmp(line, "GrblHAL", 7) == 0) {
         // Startup banner: the controller just (re)booted, nothing is in flight anymore.
         clear_waiting();
+        last_homed = -1;      // it says again in the next full report
+        polls_to_full = 0;
         return;
     }
 }
@@ -340,6 +352,8 @@ static void on_line(const char *line) {
 static void on_mount(bool mounted) {
     shared_state_set_connected(mounted);
     clear_waiting();
+    last_homed = -1;
+    polls_to_full = 0;
     shared_state_forget_settings();
     seed_next = mounted ? 0 : SEED_QUERY_COUNT; // ask again on every (re)connect
     shared_state_console_push(mounted ? "[link] grblHAL connected" : "[link] grblHAL disconnected");
@@ -416,6 +430,11 @@ void grbl_link_core1_main(void) {
 
         if (mounted && time_reached(next_poll)) {
             uint8_t q = '?';
+            if (polls_to_full == 0) {
+                q = 0x87;
+                polls_to_full = FULL_REPORT_EVERY;
+            }
+            polls_to_full--;
             usb_host_cdc_write(&q, 1);
             next_poll = make_timeout_time_ms(STATUS_POLL_INTERVAL_MS);
         }

@@ -155,6 +155,7 @@ static void handle_status(const char *query, char *out, size_t cap, http_respons
 
     // Active inputs (limit switches XYZA, probe, e-stop...), StallGuard per joint, the
     // gripper's end angles and the A driver's settings: what the arm's page shows.
+    pos = japp(out, cap, pos, ",\"homed\":%s", st.homed < 0 ? "null" : st.homed ? "true" : "false");
     pos = japp(out, cap, pos, ",\"pins\":\"");
     pos = json_escape_append(out, cap, pos, st.pins);
     pos = japp(out, cap, pos, "\",\"sg\":");

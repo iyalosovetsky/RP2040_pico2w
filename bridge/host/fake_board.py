@@ -16,10 +16,11 @@ import tty
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
 from arm_bridge import Sim  # noqa: E402
 
-REALTIME = {0x18, 0x85, ord("?"), ord("!"), ord("~")}
+REALTIME = {0x18, 0x85, 0x87, ord("?"), ord("!"), ord("~")}
 
 
-def report(sim):
+def report(sim, full=False):
+    """full: the answer to 0x87, with what grblHAL otherwise says only on a change - here the homed state."""
     s = sim.snapshot()
     f = [s["status"], "MPos:" + ",".join(f"{v:.3f}" for v in s["mpos"]), f"FS:{s['feed']:.0f},0"]
     if s["pins"]:
@@ -29,6 +30,8 @@ def report(sim):
     f.append("ST3215:160.79")
     if s["table"]:
         f.append(f"TBL:{s['table']['angle']:.2f},{s['table']['rpm']:.2f}")
+    if full:
+        f.append("H:1" if s["homed"] else "H:0")
     return "<" + "|".join(f) + ">"
 
 
@@ -47,8 +50,8 @@ def main():
     while True:
         for b in os.read(master, 1024):
             if b in REALTIME:
-                if b == ord("?"):
-                    send(report(sim))
+                if b in (ord("?"), 0x87):
+                    send(report(sim, b == 0x87))
                 else:
                     sim.realtime(bytes([b]))
                     if b == 0x18:

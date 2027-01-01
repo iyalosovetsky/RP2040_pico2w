@@ -52,6 +52,11 @@ typedef struct {
     uint8_t n_sg;               // 0: no |SG: in the report
     int16_t sg[GRBL_MAX_AXES];  // -1: no reading for that joint
     char pins[GRBL_PINS_LEN];   // "Pn:" as the board sent it, "" when no input is active
+    // "|H:1" / "|H:0": whether every joint that homes has been homed. The board says it when
+    // it changes and in a full report; -1 until it has. After the arm's $H machine zero is
+    // the + end of J1..J3, so a homed board's positions are real joint angles - the page
+    // ties its model to them from this, whether or not it saw the homing happen.
+    int8_t homed;
     char wcs[GRBL_WCS_LEN]; // active work coordinate system ("G54".."G59.3"), empty if unknown
     char alarm[GRBL_ALARM_LEN]; // last ALARM:/error: text; cleared by the next user command
     uint32_t last_status_ms;    // board uptime (ms) of the last parsed '?' report

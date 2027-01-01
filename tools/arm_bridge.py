@@ -57,7 +57,7 @@ class Link(threading.Thread):
         self.console = collections.deque(maxlen=200)
         self.state = dict(connected=False, status="", naxes=0, mpos=[], has_wpos=False, wpos=[], feed=0.0,
                           speed=0.0, alarm=None, wcs=None, pins="", sg=None, servo=None, grip=None, axis_a=None,
-                          table=None)
+                          table=None, homed=None)
         self.wco = None
         self.pending = None                       # (line, sent at)
         self.jog = None                           # a jog line waiting for the cancel before it to take
@@ -104,6 +104,8 @@ class Link(threading.Thread):
                 st["speed"] = float(fs[1]) if len(fs) > 1 else 0.0
             elif k == "Pn":
                 st["pins"] = v
+            elif k == "H":                # the board says it on a change and in a full report
+                st["homed"] = v[:1] == "1"
             elif k == "SG":
                 st["sg"] = [None if x == "-" else int(x) for x in v.split(",")]
             elif k == "ST3215":
@@ -165,6 +167,9 @@ class Link(threading.Thread):
                 self.state["alarm"] = text
         if text.startswith("$"):
             self.setting(text)
+        if text.startswith("Grbl"):       # the board restarted: it says in its next full report whether it is homed
+            with self.lock:
+                self.state["homed"] = None
         if text:
             with self.lock:
                 self.console.append(text)
@@ -177,7 +182,7 @@ class Link(threading.Thread):
                         self.state["connected"] = True
                         self.console.append(f"[bridge] {self.port} open")
                         self.queue.extend(x for x in ("$455", "$456", "$103", "$113", "$123", "$143") if x not in self.queue)
-                    self.pending, buf, last_poll, jog_at = None, b"", 0.0, 0.0
+                    self.pending, buf, last_poll, jog_at, polls = None, b"", 0.0, 0.0, 0
                     while True:
                         now = time.time()
                         with self.lock:
@@ -197,7 +202,10 @@ class Link(threading.Thread):
                             p.write(line.encode() + b"\n")
                             self.pending = (line, now)
                         if now - last_poll >= self.poll:
-                            p.write(b"?")
+                            # every tenth report asked for is the full one: it repeats what the board
+                            # otherwise says only on a change - whether it is homed, above all
+                            polls += 1
+                            p.write(b"\x87" if polls % 10 == 1 else b"?")
                             last_poll = now
                         # $H answers when the cycle is over: J1 alone may need a full turn at 10 deg/s
                         if self.pending and now - self.pending[1] > (180 if self.pending[0].upper().startswith("$H") else 15):
@@ -236,7 +244,7 @@ class Sim(threading.Thread):
         self.j = [20.0, 78.0, -30.0, 0.0]          # the joints as they really are
         self.mpos = [0.0, 0.0, 0.0, 0.0]           # what the board reports: zero where it was switched on
         self.target, self.feed, self.status, self.alarm = None, 600.0, "Idle", None
-        self.home = None
+        self.home, self.homed = None, False
         self.sets = {"103": 238.678, "113": 1800.0, "123": 60.0, "143": 700.0}     # A as J4, the firmware's defaults
         self.console = collections.deque(["[bridge] simulation: no board"], maxlen=60)
 
@@ -304,7 +312,7 @@ class Sim(threading.Thread):
             elif up == "$X":
                 self.alarm = None
             elif up == "$H":
-                self.home, self.target, self.status = [(1, 2), (0,)], None, "Home"
+                self.home, self.target, self.status, self.homed = [(1, 2), (0,)], None, "Home", False
             elif up.startswith("$J="):
                 if self.alarm:
                     ans = "error:9"
@@ -337,7 +345,7 @@ class Sim(threading.Thread):
             pins = "".join(ax for ax, jv, (lo, hi) in zip("XYZ", self.j, self.TRIP) if jv <= lo or jv >= hi)
             return dict(connected=True, status=self.status, naxes=4, mpos=[round(v, 3) for v in self.mpos], has_wpos=True,
                         wpos=[round(v, 3) for v in self.mpos], feed=self.feed if self.status != "Idle" else 0.0, speed=0.0,
-                        alarm=self.alarm, wcs="G54", pins=pins, sg=None, console=list(self.console)[-20:], queue=0, sim=True,
+                        alarm=self.alarm, wcs="G54", pins=pins, sg=None, homed=self.homed, console=list(self.console)[-20:], queue=0, sim=True,
                         axis_a={AXIS_A[k]: v for k, v in self.sets.items()},
                         table=dict(angle=round(self.mpos[3] + self.tbl["pos"], 2),
                                    rpm=round(self.tbl["dir"] * self.tbl["v"] / 6, 2) if self.tbl["on"] else 0.0) if self.m104 else None)
@@ -378,7 +386,7 @@ class Sim(threading.Thread):
                             self.mpos[i] = -self.PULLOFF
                         self.home = self.home[1:] if self.home else None
                         if not self.home:
-                            self.home, self.status = None, "Idle"
+                            self.home, self.status, self.homed = None, "Idle", True
                 elif self.target is not None:
                     d = [t - m for t, m in zip(self.target, self.mpos)]
                     dist = max(1e-9, sum(x * x for x in d) ** 0.5)

@@ -308,9 +308,13 @@ All bodies are plain text (no JSON payloads to build by hand), responses are JSO
 | POST | `/api/wifi` | `ssid\npassword` | Saves credentials, reboots into STA mode |
 
 `/api/status` answers `{connected, status, naxes, mpos[], has_wpos, wpos[], feed, speed,
-alarm, table, table_abs, servo, wcs, pins, sg, grip, axis_a, queue, console_seq,
+alarm, table, table_abs, servo, wcs, homed, pins, sg, grip, axis_a, queue, console_seq,
 wifi_mode, ap_ssid, last_status_ms, console[], console_filtered[], console_filtered_seq[]}`:
 
+- `homed` is the board's own `|H:` - `true` once every joint that homes has been homed,
+  `null` until the board has said. grblHAL says it only on a change, so every tenth poll
+  asks for the full report (`0x87` instead of `?`). The arm's page ties its model to the
+  board's positions from this: after `$H` machine zero is the + end of J1..J3.
 - `pins` is the report's `Pn:` (limit inputs `XYZA`, probe `P`), `sg` the arm build's
   `|SG:` per joint (`null` where there is no reading).
 - `table`: with the arm build (`|TBL:<angle>,<rpm>`) an object `{angle, rpm}`, with the
@@ -394,3 +398,10 @@ ten a second took 26 ms each (worst 130 ms), none lost. Then plugged into the SK
 joint was jogged from the page at `http://roboarm.lan/`; forty polls over ten seconds, none
 lost, the servo's angle in every one. Not tried on the device: the `/wifi` form, the
 bridge's own access point, the rig's page `/rig`.
+
+v0.7 (2027-01-01): `homed` in the status. On the arm the page's model had been out of step
+with the arm until a homing was done with the page open and watching - the tie was the
+page's own memory of having seen `Home` turn into `Idle`, per browser. Now the board's word
+is passed on, a page opened at any time on any device ties itself to a homed arm, and a tie
+made by hand is dropped when the bridge has restarted (it is fed from the board: the board
+counts from zero again). Tried on a PC against the simulated board; **not flashed yet**.
