@@ -113,7 +113,7 @@
 #define ST3215_STREAM           2
 #define ST3215_TX_GPIO          UART_2_TX_PIN
 #define ST3215_RX_GPIO          UART_2_RX_PIN
-#define ST3215_STATUS_LED       1 // The board's RGB LED sits on that TX line: st3215.c keeps it red (starting) / green (running) / violet (alarm) at a quarter brightness.
+#define ST3215_STATUS_LED       1 // The board's RGB LED sits on that TX line: st3215.c keeps it red (starting) / green (running) / violet (alarm) at 15 % brightness.
 #if ROBOT_ARM
 #define ST3215_GRIPPER_ENABLE   1 // M102 open / M103 close the gripper (ST3215 id ST3215_ID_DEFAULT) to $455/$456.
 #define ARM_GUARD_ENABLE        1 // Overload guard on the joints from TMC2209 StallGuard4, |SG: in the status report, $457/$458. See arm_guard.c.

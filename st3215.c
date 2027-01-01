@@ -425,7 +425,7 @@ static bool st3215_get_angle (uint8_t id, float *angle)
 #if ST3215_STATUS_LED
 
 #ifndef ST3215_LED_LEVEL
-#define ST3215_LED_LEVEL 64 // of 255: a quarter of full brightness
+#define ST3215_LED_LEVEL 38 // of 255: 15 % of full brightness
 #endif
 #define ST3215_LED_BAUDRATE 3200000
 #define ST3215_LED_RESET_US 300
