@@ -74,6 +74,9 @@
 #include "grbl/protocol.h"
 #include "grbl/nvs_buffer.h"
 #include "grbl/task.h"
+#include "grbl/state_machine.h"
+
+#include "pico/time.h"
 
 #ifndef ST3215_STREAM
 #define ST3215_STREAM 0 // Hardware UART instance, see serial.c (0 = UART0).
@@ -404,6 +407,72 @@ static bool st3215_get_angle (uint8_t id, float *angle)
     return true;
 }
 
+// The board's own RGB LED as a status light, for a servo whose TX is the RGB header's data pin (the SKR Pico's
+// GPIO24, see my_machine.h): the LED hangs on that very line, takes the servo's packets for colour data and ends
+// up bright white. So after every poll the LED is told its colour again, over the same pin, by the same PIO UART:
+//   red     from power-up until the firmware runs (the first poll),
+//   green   running,
+//   violet  alarm.
+// A WS2812 bit is a high pulse, short for 0 and long for 1. With the pad's output inverted (idle low, start bit
+// high) one UART byte at 3.2 Mbaud is two such bits of five bit times each: start + d0..d3 is the first (high for
+// 1 or 3 bit times, 0.31 or 0.94 us), d4..d7 + stop the second. The line is held low for 300 us before and after,
+// which is the LED's reset/latch. The servo sees all of this too; nothing in it can pass for a packet - a packet
+// starts with two 0xFF bytes, 9 us of high line each at its 1 Mbaud, and this never stays high for even 1 us.
+#ifndef ST3215_STATUS_LED
+#define ST3215_STATUS_LED 0
+#endif
+
+#if ST3215_STATUS_LED
+
+#ifndef ST3215_LED_LEVEL
+#define ST3215_LED_LEVEL 64 // of 255: a quarter of full brightness
+#endif
+#define ST3215_LED_BAUDRATE 3200000
+#define ST3215_LED_RESET_US 300
+
+typedef enum {
+    StatusLed_Starting = 0,
+    StatusLed_Running,
+    StatusLed_Alarm
+} status_led_t;
+
+static void status_led_paint (status_led_t state)
+{
+    static const uint8_t grb[][3] = { // the LED takes green first
+        { 0, ST3215_LED_LEVEL, 0 },                         // red
+        { ST3215_LED_LEVEL, 0, 0 },                         // green
+        { 0, (ST3215_LED_LEVEL * 5) / 8, ST3215_LED_LEVEL } // violet
+    };
+
+    uint8_t frame[12], n = 0;
+
+    if(st3215_uart.type == StreamType_Null)
+        return;
+
+    for(uint_fast8_t i = 0; i < 3; i++) {
+        for(int_fast8_t shift = 6; shift >= 0; shift -= 2) {
+            uint8_t pair = (grb[state][i] >> shift) & 0x03; // two bits, the upper one goes out first
+            // on the inverted line a data bit of 0 is high: d0,d1 carry the first bit, d5,d6 the second
+            frame[n++] = 0x8C | (pair & 0x02 ? 0x00 : 0x03) | (pair & 0x01 ? 0x00 : 0x60);
+        }
+    }
+
+    while(st3215_uart.get_tx_buffer_count());
+
+    st3215_uart.set_baud_rate(ST3215_LED_BAUDRATE);
+    gpio_set_outover(ST3215_TX_GPIO, GPIO_OVERRIDE_INVERT);
+    busy_wait_us(ST3215_LED_RESET_US);
+
+    st3215_uart.write_n(frame, sizeof(frame));
+    while(st3215_uart.get_tx_buffer_count());
+    busy_wait_us(ST3215_LED_RESET_US);
+
+    gpio_set_outover(ST3215_TX_GPIO, GPIO_OVERRIDE_NORMAL);
+    st3215_uart.set_baud_rate(ST3215_BAUDRATE);
+}
+
+#endif // ST3215_STATUS_LED
+
 static float st3215_report_angle = 0.0f;
 static bool st3215_report_valid = false;
 
@@ -413,6 +482,11 @@ static void st3215_poll (void *data)
 
     if((st3215_report_valid = st3215_get_angle(ST3215_ID_DEFAULT, &angle)))
         st3215_report_angle = angle;
+
+#if ST3215_STATUS_LED
+    // Now the bus is quiet, and whatever went over it since the last time is no longer the LED's colour.
+    status_led_paint((state_get() & (STATE_ALARM|STATE_ESTOP)) ? StatusLed_Alarm : StatusLed_Running);
+#endif
 
     task_add_delayed(st3215_poll, NULL, ST3215_POLL_MS);
 }
@@ -648,6 +722,10 @@ void st3215_init (void)
 
     st3215_uart.disable_rx(true);
     st3215_uart.set_enqueue_rt_handler(stream_buffer_all);
+
+#if ST3215_STATUS_LED
+    status_led_paint(StatusLed_Starting);
+#endif
 
     if((nvs_address = nvs_alloc(sizeof(st3215_settings_t))))
         settings_register(&setting_details);
